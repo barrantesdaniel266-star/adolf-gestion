@@ -388,9 +388,9 @@ function Login({ onOk }) {
 
 /* ====================== HOOK DATOS ====================== */
 function useDatos() {
-  const [duenos, setDuenos] = useState([]), [mascotas, setMascotas] = useState([]);
-  const [servicios, setServicios] = useState([]), [movs, setMovs] = useState([]);
-  const [citas, setCitas] = useState([]), [salud, setSalud] = useState([]), [bloqueos, setBloqueos] = useState([]);
+  const [duenos, setDuenos] = useState([]), [todasMasc, setMascotas] = useState([]);
+  const [todosServ, setServicios] = useState([]), [todosMovs, setMovs] = useState([]);
+  const [todasCitas, setCitas] = useState([]), [todaSalud, setSalud] = useState([]), [bloqueos, setBloqueos] = useState([]);
   useEffect(() => {
     const subs = [
       onSnapshot(query(collection(db, "duenos"), orderBy("nombre")), (s) => setDuenos(s.docs.map((d) => ({ id: d.id, ...d.data() })))),
@@ -403,7 +403,14 @@ function useDatos() {
     ];
     return () => subs.forEach((u) => u());
   }, []);
-  return { duenos, mascotas, servicios, movs, citas, salud, bloqueos };
+  // Las mascotas archivadas no se muestran en ninguna parte (ni sus servicios, citas o movimientos); se conservan en la base.
+  const vista = useMemo(() => {
+    const mascotas = todasMasc.filter((m) => !m.archivada), archivadas = todasMasc.filter((m) => m.archivada);
+    const ids = new Set(mascotas.map((m) => m.id));
+    const de = (arr) => arr.filter((x) => ids.has(x.mascotaId));
+    return { mascotas, archivadas, servicios: de(todosServ), movs: de(todosMovs), citas: de(todasCitas), salud: de(todaSalud) };
+  }, [todasMasc, todosServ, todosMovs, todasCitas, todaSalud]);
+  return { duenos, ...vista, bloqueos, raw: { mascotas: todasMasc, servicios: todosServ, movs: todosMovs, citas: todasCitas, salud: todaSalud } };
 }
 
 /* ====================== CONFIGURACIÓN (día de corte global) ====================== */
@@ -423,7 +430,7 @@ function useConfig() {
 function Panel({ onLogout }) {
   const datos = useDatos();
   const cfg = useConfig();
-  const { duenos, mascotas, servicios, movs, citas, salud, bloqueos } = datos;
+  const { duenos, mascotas, archivadas, servicios, movs, citas, salud, bloqueos } = datos;
   const [vista, setVista] = useState("resumen");
   const [clienteSel, setClienteSel] = useState(null);
   const [mascotaSel, setMascotaSel] = useState(null);
@@ -469,9 +476,9 @@ function Panel({ onLogout }) {
       <main className="adolf-main" style={{ maxWidth: 1100, margin: "0 auto", padding: "22px 18px 80px" }}>
         <BannerInstalar />
         {mascota ? <MascotaDetalle cfg={cfg} mascota={mascota} duenos={duenos} servicios={servicios} movs={movs} salud={salud} onBack={() => setMascotaSel(null)} />
-          : cliente ? <ClienteDetalle cfg={cfg} cliente={cliente} mascotas={mascotas} servicios={servicios} movs={movs} duenos={duenos} abrirMascota={(id) => setMascotaSel(id)} onBack={() => setClienteSel(null)} />
+          : cliente ? <ClienteDetalle cfg={cfg} archivadas={archivadas} cliente={cliente} mascotas={mascotas} servicios={servicios} movs={movs} duenos={duenos} abrirMascota={(id) => setMascotaSel(id)} onBack={() => setClienteSel(null)} />
           : vista === "resumen" ? <Resumen cfg={cfg} datos={datos} irMascota={(id) => setMascotaSel(id)} />
-          : vista === "clientes" ? <Clientes duenos={duenos} mascotas={mascotas} abrir={(id) => setClienteSel(id)} abrirMascota={(id) => setMascotaSel(id)} />
+          : vista === "clientes" ? <Clientes archivadas={archivadas} duenos={duenos} mascotas={mascotas} abrir={(id) => setClienteSel(id)} abrirMascota={(id) => setMascotaSel(id)} />
           : vista === "bienvenida" ? <Bienvenida duenos={duenos} mascotas={mascotas} />
           : vista === "agenda" ? <Agenda mascotas={mascotas} servicios={servicios} citas={citas} movs={movs} bloqueos={bloqueos} />
           : vista === "cobros" ? <Cobros duenos={duenos} mascotas={mascotas} movs={movs} abrir={(id) => setClienteSel(id)} />
@@ -661,7 +668,7 @@ function AdminPanel({ datos, cfg, onClose }) {
     const w = window.open("", "_blank"); if (!w) return alert("Permite las ventanas emergentes."); w.document.write(html); w.document.close();
   };
   const respaldo = () => {
-    descargar(`ADOLF_respaldo_${hoy()}.json`, JSON.stringify({ generado: new Date().toISOString(), duenos, mascotas, servicios, movimientos: movs, citas, salud }, null, 2), "application/json");
+    descargar(`ADOLF_respaldo_${hoy()}.json`, JSON.stringify({ generado: new Date().toISOString(), duenos, mascotas: datos.raw.mascotas, servicios: datos.raw.servicios, movimientos: datos.raw.movs, citas: datos.raw.citas, salud: datos.raw.salud }, null, 2), "application/json");
     localStorage.setItem("adolf_backup_last", String(Date.now())); alert("Respaldo descargado. Guárdalo en un lugar seguro.");
   };
 
@@ -910,8 +917,8 @@ function FormCita({ mascotas, citas = [], bloqueos = [], onClose }) {
 }
 
 /* ====================== CLIENTES ====================== */
-function Clientes({ duenos, mascotas, abrir, abrirMascota }) {
-  const [buscar, setBuscar] = useState(""), [form, setForm] = useState(null);
+function Clientes({ duenos, mascotas, archivadas = [], abrir, abrirMascota }) {
+  const [buscar, setBuscar] = useState(""), [form, setForm] = useState(null), [verArch, setVerArch] = useState(false);
   const q = buscar.trim().toLowerCase();
   // La búsqueda enlaza cliente ↔ mascota: puedes buscar por nombre de cliente O de mascota
   const lista = duenos.filter((d) => {
@@ -934,6 +941,17 @@ function Clientes({ duenos, mascotas, abrir, abrirMascota }) {
               </div>); })}
           </div>}
       {sinCliente.length > 0 && <Card style={{ marginTop: 22, borderColor: T.pend }}><H2>Mascotas sin cliente asignado</H2><p style={{ fontSize: 12.5, color: T.muted, margin: "4px 0 12px" }}>Ábrelas y asígnales un cliente con “Editar”.</p><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{sinCliente.map((m) => <button key={m.id} onClick={() => abrirMascota(m.id)} style={chip}>{m.nombre} ›</button>)}</div></Card>}
+      {archivadas.length > 0 && <Card style={{ marginTop: 22 }}>
+        <Row between style={{ flexWrap: "wrap", gap: 8 }}><H2>📦 Mascotas archivadas ({archivadas.length})</H2><button onClick={() => setVerArch(!verArch)} style={btnGhost}>{verArch ? "Ocultar" : "Mostrar"}</button></Row>
+        {verArch && <div style={{ marginTop: 12 }}>
+          <p style={{ fontSize: 12.5, color: T.muted, margin: "0 0 10px" }}>No aparecen en el resto de la app. Restáuralas para volver a usarlas.</p>
+          {archivadas.map((m) => { const cli = clienteDe(m, duenos); return (
+            <Row key={m.id} between style={{ gap: 10, padding: "9px 0", borderTop: `1px solid ${T.line}`, flexWrap: "wrap" }}>
+              <Row style={{ gap: 10, minWidth: 0 }}><Avatar mascota={m} /><div style={{ minWidth: 0 }}><b style={{ fontSize: 14 }}>{m.nombre}</b><div style={{ fontSize: 12, color: T.muted }}>{cli.nombre}{m.archivadaEn ? ` · archivada ${new Date(m.archivadaEn).toLocaleDateString("es-CO")}` : ""}</div></div></Row>
+              <button onClick={() => updateDoc(doc(db, "mascotas", m.id), { archivada: false })} style={btnSmall}>Restaurar</button>
+            </Row>); })}
+        </div>}
+      </Card>}
       {form && <FormDueno inicial={form} onClose={() => setForm(null)} />}
     </div>
   );
@@ -973,7 +991,7 @@ function SelectorPeriodo({ periodo, setPeriodo, dia }) {
 }
 
 /* ====================== DETALLE CLIENTE ====================== */
-function ClienteDetalle({ cliente, cfg, mascotas, servicios, movs, duenos, abrirMascota, onBack }) {
+function ClienteDetalle({ cliente, cfg, archivadas = [], mascotas, servicios, movs, duenos, abrirMascota, onBack }) {
   const [editar, setEditar] = useState(false), [formMascota, setFormMascota] = useState(null), [compartir, setCompartir] = useState(false);
   const dia = diaCorteDe(cliente, cfg);
   const [periodo, setPeriodo] = useState(() => cicloDe(hoy(), dia)), [factura, setFactura] = useState(false);
@@ -982,7 +1000,7 @@ function ClienteDetalle({ cliente, cfg, mascotas, servicios, movs, duenos, abrir
   const movsCliente = movs.filter((m) => idsSus.includes(m.mascotaId));
   const tMes = totales(movsCliente.filter((m) => enPeriodo(m, periodo)));
   const grupos = sus.map((m) => { const mm = movs.filter((x) => x.mascotaId === m.id && enPeriodo(x, periodo)); return { mascota: m, cargos: mm.filter(esCargo), abonos: mm.filter(esAbono) }; }).filter((g) => g.cargos.length || g.abonos.length);
-  const borrar = async () => { if (sus.length) return alert("Este cliente tiene mascotas. Reasígnalas o elimínalas primero."); if (!confirm(`¿Eliminar al cliente ${cliente.nombre}?`)) return; await deleteDoc(doc(db, "duenos", cliente.id)); onBack(); };
+  const borrar = async () => { if (sus.length || archivadas.some((m) => m.duenoId === cliente.id)) return alert("Este cliente tiene mascotas (activas o archivadas). Reasígnalas o elimínalas primero."); if (!confirm(`¿Eliminar al cliente ${cliente.nombre}?`)) return; await deleteDoc(doc(db, "duenos", cliente.id)); onBack(); };
   return (
     <div style={{ animation: "pop .35s ease" }}>
       <button onClick={onBack} style={{ ...btnGhost, marginBottom: 14 }}>← Clientes</button>
@@ -1114,6 +1132,11 @@ function MascotaDetalle({ mascota, cfg, duenos, servicios, movs, salud, onBack }
     if (!confirm(`¿Marcar como PAGADOS los ${pend.length} servicios pendientes de ${mascota.nombre} del ${etiquetaPeriodo(periodo)}? (Total ${money(pend.reduce((a, m) => a + Number(m.monto || 0), 0))})`)) return;
     for (const m of pend) await updateDoc(doc(db, "movimientos", m.id), { estado: "pagado" });
   };
+  const archivar = async () => {
+    const deuda = totales(susMovs).saldo;
+    if (!confirm(`¿Archivar a ${mascota.nombre}? Dejará de aparecer en el inicio, agenda, servicios, cobros y en el enlace del cliente. No se borra nada y puedes restaurarla desde Clientes → Archivadas.${deuda > 0 ? `\n\nOjo: tiene un saldo pendiente de ${money(deuda)} que dejará de verse en «Por cobrar» mientras esté archivada.` : ""}`)) return;
+    await updateDoc(doc(db, "mascotas", mascota.id), { archivada: true, archivadaEn: Date.now() }); onBack();
+  };
   const borrar = async () => { if (!confirm(`¿Eliminar a ${mascota.nombre}?`)) return; for (const s of sus) await deleteDoc(doc(db, "servicios", s.id)); for (const m of susMovs) await deleteDoc(doc(db, "movimientos", m.id)); for (const s of susSalud) await deleteDoc(doc(db, "salud", s.id)); await deleteDoc(doc(db, "mascotas", mascota.id)); onBack(); };
   return (
     <div style={{ animation: "pop .35s ease" }}>
@@ -1121,7 +1144,7 @@ function MascotaDetalle({ mascota, cfg, duenos, servicios, movs, salud, onBack }
       <Card>
         <Row between style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
           <Row style={{ gap: 14 }}><Avatar mascota={mascota} big onClick={fotosDe(mascota)[0] ? () => setZoom(fotosDe(mascota)[0]) : null} /><div><div style={{ fontSize: 26, fontWeight: 800, color: T.cream, fontFamily: display }}>{mascota.nombre}</div><div style={{ color: T.muted, fontSize: 13.5 }}>{emojiMascota(mascota.tipo)} {mascota.raza || "—"} · {mascota.color || "—"} · {mascota.edad || "—"}</div><div style={{ color: T.rustSoft, fontSize: 13, marginTop: 2 }}>Cliente: {cliente.nombre}</div></div></Row>
-          <Row style={{ gap: 8 }}><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#4a2a22" }}>Eliminar</button></Row>
+          <Row style={{ gap: 8, flexWrap: "wrap" }}><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={archivar} style={btnGhost}>📦 Archivar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#4a2a22" }}>Eliminar</button></Row>
         </Row>
         <Galeria titulo="Fotos" imgs={fotosDe(mascota)} onZoom={setZoom} />
         <Galeria titulo="Carnet de vacunas" imgs={carnetsDe(mascota)} onZoom={setZoom} />
