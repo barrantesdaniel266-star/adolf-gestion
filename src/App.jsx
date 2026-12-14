@@ -9,14 +9,13 @@ import logoCuerpo from "./assets/logo-cuerpo.jpg";
 
 /* ====================== TEMA ====================== */
 const T = {
-  bg: "#f6f0e6", surface: "#fffdf8", surface2: "#f1e8d8", card: "#fffdf8",
-  line: "#e5dac7", line2: "#d3c4a9",
-  rust: "#d2772f", rustSoft: "#9a4c0f", tan: "#8f5410",
-  cream: "#241d16", text: "#2d241a", muted: "#6a5c49", dim: "#85765f",
-  ok: "#2b7a37", okBg: "#e2f0dc", pend: "#94640a", pendBg: "#faefcf",
-  info: "#1f6f94", infoBg: "#dfeef5",
-  danger: "#b3402a", shadow: "0 1px 2px rgba(50,33,12,.08)",
-  brand: "#241d16", brandText: "#f4ede3", brandMuted: "#b3a796",
+  bg: "#241d16", surface: "#2e261d", surface2: "#382f24", card: "#2b231b",
+  line: "#3d3327", line2: "#4a3d2e",
+  rust: "#d2772f", rustSoft: "#e0934f", tan: "#e3ad70",
+  cream: "#f4ede3", text: "#efe7da", muted: "#b3a796", dim: "#8a7d6c",
+  ok: "#74c47d", okBg: "#27361f", pend: "#e8b24a", pendBg: "#352c14",
+  info: "#6fb6d8", infoBg: "#1d2d35",
+  danger: "#e0735a", shadow: "0 2px 10px rgba(0,0,0,.28)",
 };
 const display = "'Barlow Condensed', system-ui, sans-serif";
 const TAGLINE = "🐾 Bienestar y mantenimiento para tu mascota";
@@ -144,12 +143,11 @@ function GlobalCSS() {
   return (<style>{`
     * { -webkit-user-select: none; -ms-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
     input, textarea, select, [contenteditable="true"], .seleccionable { -webkit-user-select: text; -ms-user-select: text; user-select: text; }
-    input, select, textarea { color-scheme: light; transition: border-color .14s ease; }
+    input, select, textarea { color-scheme: dark; transition: border-color .14s ease; }
     select option { background: ${T.surface}; color: ${T.text}; }
     html { scroll-behavior: smooth; }
     html, body, #root { min-height: 100%; }
     body { margin: 0; background: ${T.bg}; }
-    h1, h2 { text-wrap: balance; }
     /* Respeta el notch / barra de estado del iPhone en modo app instalada */
     .adolf-header { padding-top: max(11px, env(safe-area-inset-top)) !important; padding-left: max(18px, env(safe-area-inset-left)) !important; padding-right: max(18px, env(safe-area-inset-right)) !important; }
     .adolf-main { padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); padding-bottom: max(80px, calc(env(safe-area-inset-bottom) + 60px)); }
@@ -277,7 +275,7 @@ function BannerInstalar() {
   if (!visible) return null;
   return (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, background: T.brand, color: T.brandText, border: `1px solid ${T.rust}`, borderRadius: 10, padding: "11px 14px", marginBottom: 16, boxShadow: T.shadow, animation: "pop .3s ease" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, background: "linear-gradient(180deg,#33271a,#2b2218)", border: `1px solid ${T.rust}`, borderRadius: 14, padding: "11px 14px", marginBottom: 16, boxShadow: T.shadow, animation: "pop .3s ease" }}>
         <img src={logoCara} alt="" style={{ height: 40, width: 40, borderRadius: 11, objectFit: "cover", flexShrink: 0, border: `1px solid ${T.line2}` }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13.5, fontWeight: 700, color: T.cream }}>Instala ADOLF en tu celular</div>
@@ -370,14 +368,14 @@ function Login({ onOk }) {
   const [u, setU] = useState(""), [p, setP] = useState(""), [err, setErr] = useState("");
   const enviar = () => { if (u.trim().toUpperCase() === USUARIO && p === CLAVE) onOk(); else setErr("Usuario o contraseña incorrectos."); };
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, padding: 20 }}>
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: `radial-gradient(1200px 600px at 50% -10%, #36291d 0%, ${T.bg} 60%)`, padding: 20 }}>
       <div style={{ width: "100%", maxWidth: 380, animation: "pop .4s ease" }}>
         <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <img src={logoCuerpo} alt="ADOLF" style={{ width: "100%", maxWidth: 290, borderRadius: 12, border: `1px solid ${T.line2}` }} />
+          <img src={logoCuerpo} alt="ADOLF" style={{ width: "100%", maxWidth: 290, borderRadius: 18, border: `1px solid ${T.line2}`, boxShadow: "0 12px 40px rgba(0,0,0,.45)" }} />
           <div style={{ color: T.rust, fontSize: 12, marginTop: 12, fontWeight: 600 }}>{TAGLINE}</div>
           <div style={{ marginTop: 12 }}><Instagram compact /></div>
         </div>
-        <div style={{ background: T.surface, border: `1px solid ${T.line}`, borderRadius: 10, padding: 22, boxShadow: T.shadow }}>
+        <div style={{ background: T.surface, border: `1px solid ${T.line}`, borderRadius: 18, padding: 22, boxShadow: T.shadow }}>
           <Label>Usuario</Label><input value={u} onChange={(e) => setU(e.target.value)} placeholder="Yelianny" style={inp} onKeyDown={(e) => e.key === "Enter" && enviar()} />
           <div style={{ height: 14 }} /><Label>Contraseña</Label><input type="password" value={p} onChange={(e) => setP(e.target.value)} placeholder="••••••••" style={inp} onKeyDown={(e) => e.key === "Enter" && enviar()} />
           {err && <div style={{ color: T.danger, fontSize: 12.5, marginTop: 12 }}>{err}</div>}
@@ -454,25 +452,25 @@ function Panel({ onLogout }) {
 
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.text }}>
-      <header style={{ position: "sticky", top: 0, zIndex: 20, background: T.brand, borderBottom: `3px solid ${T.rust}` }}>
+      <header style={{ position: "sticky", top: 0, zIndex: 20, background: "linear-gradient(180deg, rgba(46,38,29,.96), rgba(36,29,22,.92))", backdropFilter: "blur(8px)", borderBottom: `1px solid ${T.line}` }}>
         <div className="adolf-header" style={{ maxWidth: 1100, margin: "0 auto", padding: "11px 18px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <img src={logoCara} alt="" style={{ height: 40, width: 40, borderRadius: 11, objectFit: "cover", cursor: "pointer", border: `1px solid rgba(255,255,255,.18)` }} onClick={() => reset("resumen")} />
-          <div style={{ cursor: "pointer" }} onClick={() => reset("resumen")}><div style={{ fontFamily: display, fontSize: 27, fontWeight: 700, letterSpacing: 3, color: T.brandText, lineHeight: .9 }}>ADOLF</div><div style={{ fontSize: 9.5, color: T.rust, letterSpacing: 2.5, textTransform: "uppercase" }}>Gestión de servicios</div></div>
-          <nav style={{ marginLeft: "auto", display: "flex", gap: 4, background: "rgba(255,255,255,.07)", borderRadius: 10, padding: 3, flexWrap: "wrap" }}>
+          <img src={logoCara} alt="" style={{ height: 40, width: 40, borderRadius: 11, objectFit: "cover", cursor: "pointer", border: `1px solid ${T.line2}` }} onClick={() => reset("resumen")} />
+          <div style={{ cursor: "pointer" }} onClick={() => reset("resumen")}><div style={{ fontFamily: display, fontSize: 27, fontWeight: 700, letterSpacing: 3, color: T.cream, lineHeight: .9 }}>ADOLF</div><div style={{ fontSize: 9.5, color: T.rust, letterSpacing: 2.5, textTransform: "uppercase" }}>Gestión de servicios</div></div>
+          <nav style={{ marginLeft: "auto", display: "flex", gap: 4, background: T.surface, borderRadius: 12, padding: 4, border: `1px solid ${T.line}`, flexWrap: "wrap" }}>
             {[["resumen","Resumen"],["clientes","Clientes"],["bienvenida","Bienvenida"],["agenda", citasHoy ? `Agenda (${citasHoy})` : "Agenda"],["servicios","Servicios"],["cobros", clientesPorCobrar ? `Por cobrar (${clientesPorCobrar})` : "Por cobrar"]].map(([k, l]) => (
               <button key={k} onClick={() => reset(k)} style={tab(vista === k && !clienteSel && !mascotaSel)}>{l}</button>
             ))}
           </nav>
           <Campana notis={noti.notis} noLeidas={noti.noLeidas} marcarLeidas={noti.marcarLeidas} onIr={irANoti} />
-          <button onClick={() => setAdmin(true)} title="Administración" style={{ ...btnOnDark, padding: "8px 11px", fontSize: 16 }}>⚙️</button>
-          <button onClick={onLogout} style={{ ...btnOnDark, padding: "8px 12px" }}>Salir</button>
+          <button onClick={() => setAdmin(true)} title="Administración" style={{ ...btnGhost, padding: "8px 11px", fontSize: 16 }}>⚙️</button>
+          <button onClick={onLogout} style={{ ...btnGhost, padding: "8px 12px" }}>Salir</button>
         </div>
       </header>
       <main className="adolf-main" style={{ maxWidth: 1100, margin: "0 auto", padding: "22px 18px 80px" }}>
         <BannerInstalar />
         {mascota ? <MascotaDetalle cfg={cfg} mascota={mascota} duenos={duenos} servicios={servicios} movs={movs} salud={salud} onBack={() => setMascotaSel(null)} />
           : cliente ? <ClienteDetalle cfg={cfg} cliente={cliente} mascotas={mascotas} servicios={servicios} movs={movs} duenos={duenos} abrirMascota={(id) => setMascotaSel(id)} onBack={() => setClienteSel(null)} />
-          : vista === "resumen" ? <Resumen datos={datos} irMascota={(id) => setMascotaSel(id)} />
+          : vista === "resumen" ? <Resumen cfg={cfg} datos={datos} irMascota={(id) => setMascotaSel(id)} />
           : vista === "clientes" ? <Clientes duenos={duenos} mascotas={mascotas} abrir={(id) => setClienteSel(id)} abrirMascota={(id) => setMascotaSel(id)} />
           : vista === "bienvenida" ? <Bienvenida duenos={duenos} mascotas={mascotas} />
           : vista === "agenda" ? <Agenda mascotas={mascotas} servicios={servicios} citas={citas} movs={movs} bloqueos={bloqueos} />
@@ -486,9 +484,10 @@ function Panel({ onLogout }) {
 }
 
 /* ====================== RESUMEN + REPORTES + HERRAMIENTAS ====================== */
-function Resumen({ datos, irMascota }) {
-  const { duenos, mascotas, servicios, movs, citas } = datos;
+function Resumen({ datos, cfg, irMascota }) {
+  const { duenos, mascotas, servicios, movs, citas, salud } = datos;
   const [mes, setMes] = useState(mesActual());
+  const [q, setQ] = useState(""), [filtro, setFiltro] = useState("todas");
   const mesesDisp = useMemo(() => { const s = new Set(movs.map((m) => mesDe(m.fecha)).filter(Boolean)); s.add(mesActual()); return [...s].sort().reverse(); }, [movs]);
   const t = totales(movs.filter((m) => mesDe(m.fecha) === mes));
 
@@ -502,6 +501,30 @@ function Resumen({ datos, irMascota }) {
   const etiquetaEstado = (e) => (e || "agendado") === "solicitado" ? "Por confirmar" : "Agendada";
   const colorEstado = (e) => (e || "agendado") === "solicitado" ? T.rustSoft : T.ok;
   const fechaCorta = (iso) => { const d = new Date(iso + "T00:00:00"); return `${DIA_ABBR[d.getDay()]} ${d.getDate()} ${MES_ABBR[d.getMonth()]}`; };
+
+  // ---- Dashboard de mascotas: una ficha por mascota con lo relevante
+  const info = useMemo(() => mascotas.map((m) => {
+    const cli = clienteDe(m, duenos); const per = cicloDe(hoy(), diaCorteDe(cli, cfg));
+    const mm = movs.filter((x) => x.mascotaId === m.id);
+    const tc = totales(mm.filter((x) => enPeriodo(x, per))), tt = totales(mm);
+    const prox = citas.filter((c) => c.mascotaId === m.id && c.fecha >= hoy() && activa(c)).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))[0];
+    const vac = salud.filter((x) => x.mascotaId === m.id && x.proxima).map((x) => ({ ...x, dias: diasEntre(x.proxima) })).sort((a, b) => a.dias - b.dias)[0];
+    const servs = servicios.filter((x) => x.mascotaId === m.id);
+    return { m, cli, per, tc, tt, prox, vac, servs };
+  }), [mascotas, duenos, movs, citas, salud, servicios, cfg.diaCorte]);
+  const porConfirmar = citas.filter((c) => (c.estado || "agendado") === "solicitado").length;
+  const vacAlerta = info.filter((i) => i.vac && i.vac.dias <= 30).length;
+  const conSaldo = info.filter((i) => i.tt.saldo > 0).length;
+  const deudaTotal = info.reduce((a, i) => a + Math.max(0, i.tt.saldo), 0);
+  const norm = (x) => (x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const lista = info.filter((i) => {
+    if (q.trim() && !norm(`${i.m.nombre} ${i.m.raza} ${i.cli.nombre}`).includes(norm(q.trim()))) return false;
+    if (filtro === "saldo") return i.tt.saldo > 0;
+    if (filtro === "cita") return !!i.prox;
+    if (filtro === "vacuna") return i.vac && i.vac.dias <= 30;
+    return true;
+  }).sort((a, b) => filtro === "saldo" ? b.tt.saldo - a.tt.saldo : 0);
+  const FILTROS = [["todas", `Todas (${info.length})`], ["saldo", `Con saldo (${conSaldo})`], ["cita", "Con cita"], ["vacuna", `Vacuna por vencer (${vacAlerta})`]];
 
   const FilaCita = ({ c, conFecha }) => { const inf = servInfo(c.tipoServicio); const est = c.estado || "agendado"; return (
     <Row between style={{ padding: "10px 0", gap: 10, flexWrap: "wrap", cursor: "pointer" }} onClick={() => irMascota(c.mascotaId)}>
@@ -530,7 +553,35 @@ function Resumen({ datos, irMascota }) {
         <Stat label="Clientes" value={duenos.length} accent={T.rust} sub={`${mascotas.length} mascotas`} />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 16, marginTop: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginTop: 12 }}>
+        <MiniStat label="Citas hoy" value={citasHoy.length} color={T.rustSoft} />
+        <MiniStat label="Por confirmar" value={porConfirmar} color={porConfirmar ? T.pend : T.ok} />
+        <MiniStat label="Vacunas ≤30 días" value={vacAlerta} color={vacAlerta ? T.danger : T.ok} />
+        <MiniStat label="Deuda total" value={money(deudaTotal)} color={deudaTotal ? T.pend : T.ok} />
+      </div>
+
+      <Card style={{ marginTop: 16 }}>
+        <Row between style={{ flexWrap: "wrap", gap: 10 }}><H2>🐾 Mascotas ({lista.length})</H2>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar mascota, raza o cliente…" style={{ ...inp, width: "100%", maxWidth: 280 }} /></Row>
+        <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginTop: 12 }}>{FILTROS.map(([k, l]) => <button key={k} onClick={() => setFiltro(k)} style={{ ...chip, padding: "7px 11px", fontSize: 12, ...(filtro === k ? chipOn : {}) }}>{l}</button>)}</div>
+        {lista.length === 0 ? <Empty texto={mascotas.length ? "Ninguna mascota coincide con el filtro." : "Aún no hay mascotas. Agrégalas desde Clientes."} /> : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(250px,1fr))", gap: 12, marginTop: 14 }}>
+            {lista.map(({ m, cli, per, tc, tt, prox, vac, servs }) => (
+              <div key={m.id} onClick={() => irMascota(m.id)} style={{ background: T.surface2, border: `1px solid ${T.line}`, borderRadius: 13, padding: 13, cursor: "pointer", minWidth: 0 }}>
+                <Row style={{ gap: 11 }}><Avatar mascota={m} big /><div style={{ minWidth: 0 }}><div style={{ fontSize: 16, fontWeight: 700, color: T.cream, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.nombre}</div><div style={{ fontSize: 12, color: T.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emojiMascota(m.tipo)} {m.raza || "—"} · {m.edad || "—"}</div><div style={{ fontSize: 12, color: T.rustSoft, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cli.nombre}</div></div></Row>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 11 }}><MiniStat label="Ciclo" value={money(tc.facturado)} color={T.tan} /><MiniStat label={tt.saldo >= 0 ? "Debe" : "A favor"} value={money(Math.abs(tt.saldo))} color={tt.saldo > 0 ? T.pend : T.ok} /></div>
+                <div style={{ fontSize: 11, color: T.dim, marginTop: 7 }}>{etiquetaPeriodo(per)}</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
+                  <Pill>{servs.length} {servs.length === 1 ? "servicio" : "servicios"}</Pill>
+                  {prox ? <Pill>📅 {fechaCorta(prox.fecha)} {prox.hora}{(prox.estado || "agendado") === "solicitado" ? " · por confirmar" : ""}</Pill> : <Pill>Sin cita próxima</Pill>}
+                  {vac && <span style={{ ...badge, background: vac.dias < 0 ? "#3a1f1a" : vac.dias <= 30 ? T.pendBg : T.surface2, color: vac.dias < 0 ? T.danger : vac.dias <= 30 ? T.pend : T.muted, borderColor: vac.dias < 0 ? T.danger : vac.dias <= 30 ? T.pend : T.line2 }}>💉 {vac.titulo}: {vac.dias < 0 ? "vencida" : vac.dias === 0 ? "hoy" : `${vac.dias} d`}</span>}
+                </div>
+              </div>
+            ))}
+          </div>)}
+      </Card>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(300px,100%),1fr))", gap: 16, marginTop: 16 }}>
         <Card>
           <H2>📅 Citas de hoy</H2>
           {citasHoy.length === 0
@@ -734,8 +785,8 @@ function Agenda({ mascotas, servicios, citas, movs, bloqueos = [] }) {
             <Row key={c.id} between style={{ padding: "9px 0", borderBottom: `1px solid ${T.line}`, gap: 8, flexWrap: "wrap" }}>
               <div style={{ fontSize: 13.5 }}>{inf.icon} {nombreMascota(c.mascotaId)} · {inf.nombre}<div style={{ fontSize: 11.5, color: T.muted }}>{c.fecha} {c.hora}{c.nota ? ` · ${c.nota}` : ""}</div></div>
               <Row style={{ gap: 6 }}>
-                <button onClick={() => confirmar(c)} style={{ ...btnSmall, background: T.ok, color: "#fff" }}>✓ Confirmar</button>
-                <button onClick={() => rechazar(c)} style={{ ...btnGhost, color: T.danger, borderColor: "#e6c3b8", padding: "7px 10px", fontSize: 12.5 }}>Rechazar</button>
+                <button onClick={() => confirmar(c)} style={{ ...btnSmall, background: `linear-gradient(180deg,#86d18e,${T.ok})`, color: "#0e2412" }}>✓ Confirmar</button>
+                <button onClick={() => rechazar(c)} style={{ ...btnGhost, color: T.danger, borderColor: "#4a2a22", padding: "7px 10px", fontSize: 12.5 }}>Rechazar</button>
               </Row>
             </Row>
           ); })}
@@ -756,11 +807,11 @@ function Agenda({ mascotas, servicios, citas, movs, bloqueos = [] }) {
             const bloqDia = bloqueos.filter((b) => b.fecha === iso).sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
             const todoBloq = bloqDia.find((b) => !b.hora);
             return (
-              <div key={i} style={{ background: esHoy ? "#fbecd9" : T.card, border: `1px solid ${esHoy ? T.rust : T.line}`, borderRadius: 15, padding: 13, minHeight: 210 }}>
+              <div key={i} style={{ background: esHoy ? "#33271a" : T.card, border: `1px solid ${esHoy ? T.rust : T.line}`, borderRadius: 15, padding: 13, minHeight: 210 }}>
                 <div style={{ textAlign: "center", paddingBottom: 10, borderBottom: `1px solid ${T.line}`, marginBottom: 10 }}><div style={{ fontSize: 11.5, color: T.muted, textTransform: "uppercase", letterSpacing: .5 }}>{DIAS[i]}</div><div style={{ fontSize: 21, fontWeight: 800, color: esHoy ? T.rust : T.cream }}>{d.getDate()}</div></div>
-                {todoBloq && <div style={{ background: "#f8e1da", border: `1px solid ${T.danger}`, borderRadius: 8, padding: "5px 7px", marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: 10.5, color: T.danger, fontWeight: 700 }}>🔒 Día bloqueado{todoBloq.motivo ? `: ${todoBloq.motivo}` : ""}</span><button onClick={() => quitarBloqueo(todoBloq)} style={{ ...xBtn, fontSize: 11 }}>✕</button></div>}
+                {todoBloq && <div style={{ background: "#3a1f1a", border: `1px solid ${T.danger}`, borderRadius: 8, padding: "5px 7px", marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: 10.5, color: T.danger, fontWeight: 700 }}>🔒 Día bloqueado{todoBloq.motivo ? `: ${todoBloq.motivo}` : ""}</span><button onClick={() => quitarBloqueo(todoBloq)} style={{ ...xBtn, fontSize: 11 }}>✕</button></div>}
                 {!todoBloq && bloqDia.filter((b) => b.hora).map((b) => (
-                  <div key={b.id} style={{ background: "#f8e1da", border: `1px dashed ${T.danger}`, borderRadius: 8, padding: "5px 7px", marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: 10.5, color: T.danger, fontWeight: 700 }}>🔒 {b.hora}{b.motivo ? ` · ${b.motivo}` : ""}</span><button onClick={() => quitarBloqueo(b)} style={{ ...xBtn, fontSize: 11 }}>✕</button></div>
+                  <div key={b.id} style={{ background: "#33271a", border: `1px dashed ${T.danger}`, borderRadius: 8, padding: "5px 7px", marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: 10.5, color: T.danger, fontWeight: 700 }}>🔒 {b.hora}{b.motivo ? ` · ${b.motivo}` : ""}</span><button onClick={() => quitarBloqueo(b)} style={{ ...xBtn, fontSize: 11 }}>✕</button></div>
                 ))}
                 {delDia.length === 0 && !bloqDia.length ? <div style={{ fontSize: 11, color: T.dim, textAlign: "center", paddingTop: 8 }}>—</div> : delDia.map((c) => { const inf = servInfo(c.tipoServicio); const est = c.estado || "agendado"; const esSol = est === "solicitado"; const esRec = est === "rechazado"; return (
                   <div key={c.id} style={{ background: T.surface2, border: esSol ? `1px dashed ${T.rust}` : `1px solid ${T.line2}`, borderLeft: `3px solid ${colorEstado(est)}`, borderRadius: 10, padding: "9px 10px", marginBottom: 8, opacity: esRec ? .6 : 1 }}>
@@ -878,7 +929,7 @@ function Clientes({ duenos, mascotas, abrir, abrirMascota }) {
         : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 14, marginTop: 18 }}>
             {lista.map((d) => { const sus = mascotas.filter((m) => m.duenoId === d.id); return (
               <div key={d.id} onClick={() => abrir(d.id)} style={{ ...cardBase, cursor: "pointer", transition: "transform .12s, border-color .12s" }} onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.borderColor = T.rust; }} onMouseLeave={(e) => { e.currentTarget.style.transform = "none"; e.currentTarget.style.borderColor = T.line; }}>
-                <Row style={{ gap: 11 }}><div style={{ width: 46, height: 46, borderRadius: 13, background: `T.rust`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800, color: "#241405" }}>{(d.nombre || "?").charAt(0).toUpperCase()}</div><div style={{ minWidth: 0 }}><div style={{ fontSize: 17, fontWeight: 700, color: T.cream }}>{d.nombre}</div><div style={{ fontSize: 12, color: T.muted }}>{d.telefono || "sin teléfono"}</div></div></Row>
+                <Row style={{ gap: 11 }}><div style={{ width: 46, height: 46, borderRadius: 13, background: `linear-gradient(135deg,${T.rust},${T.tan})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800, color: "#241405" }}>{(d.nombre || "?").charAt(0).toUpperCase()}</div><div style={{ minWidth: 0 }}><div style={{ fontSize: 17, fontWeight: 700, color: T.cream }}>{d.nombre}</div><div style={{ fontSize: 12, color: T.muted }}>{d.telefono || "sin teléfono"}</div></div></Row>
                 <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap: "wrap" }}>{sus.length === 0 ? <Pill>Sin mascotas</Pill> : [...sus].sort((a, b) => { const ma = q && [a.nombre, a.raza].some((v) => (v || "").toLowerCase().includes(q)); const mb = q && [b.nombre, b.raza].some((v) => (v || "").toLowerCase().includes(q)); return (mb ? 1 : 0) - (ma ? 1 : 0); }).slice(0, 4).map((m) => { const match = q && [m.nombre, m.raza].some((v) => (v || "").toLowerCase().includes(q)); return <button key={m.id} onClick={(e) => { e.stopPropagation(); abrirMascota(m.id); }} style={{ fontSize: 11.5, color: match ? T.rustSoft : T.muted, background: T.surface2, border: `1px solid ${match ? T.rust : T.line}`, borderRadius: 8, padding: "3px 9px", cursor: "pointer" }}>{m.nombre}</button>; })}{sus.length > 4 && <Pill>+{sus.length - 4}</Pill>}</div>
               </div>); })}
           </div>}
@@ -937,8 +988,8 @@ function ClienteDetalle({ cliente, cfg, mascotas, servicios, movs, duenos, abrir
       <button onClick={onBack} style={{ ...btnGhost, marginBottom: 14 }}>← Clientes</button>
       <Card>
         <Row between style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
-          <Row style={{ gap: 14 }}><div style={{ width: 56, height: 56, borderRadius: 15, background: `T.rust`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, fontWeight: 800, color: "#241405" }}>{(cliente.nombre || "?").charAt(0).toUpperCase()}</div><div><div style={{ fontSize: 26, fontWeight: 800, color: T.cream, fontFamily: display }}>{cliente.nombre}</div><div style={{ color: T.muted, fontSize: 13.5 }}>{sus.length} mascota{sus.length !== 1 ? "s" : ""}</div></div></Row>
-          <Row style={{ gap: 8, flexWrap: "wrap" }}><button onClick={() => setCompartir(true)} style={btnPrim}>🔗 Compartir</button><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#e6c3b8" }}>Eliminar</button></Row>
+          <Row style={{ gap: 14 }}><div style={{ width: 56, height: 56, borderRadius: 15, background: `linear-gradient(135deg,${T.rust},${T.tan})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, fontWeight: 800, color: "#241405" }}>{(cliente.nombre || "?").charAt(0).toUpperCase()}</div><div><div style={{ fontSize: 26, fontWeight: 800, color: T.cream, fontFamily: display }}>{cliente.nombre}</div><div style={{ color: T.muted, fontSize: 13.5 }}>{sus.length} mascota{sus.length !== 1 ? "s" : ""}</div></div></Row>
+          <Row style={{ gap: 8, flexWrap: "wrap" }}><button onClick={() => setCompartir(true)} style={btnPrim}>🔗 Compartir</button><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#4a2a22" }}>Eliminar</button></Row>
         </Row>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10, marginTop: 16 }}><Info label="Teléfono" value={cliente.telefono} link={cliente.telefono ? `tel:${cliente.telefono}` : null} /><Info label="Correo" value={cliente.email} link={cliente.email ? `mailto:${cliente.email}` : null} /></div>
       </Card>
@@ -946,7 +997,7 @@ function ClienteDetalle({ cliente, cfg, mascotas, servicios, movs, duenos, abrir
         <Row between style={{ flexWrap: "wrap", gap: 10 }}>
           <div><Label>Factura del periodo (todas las mascotas)</Label><div style={{ fontSize: 22, fontWeight: 800, color: T.tan, marginTop: 4 }}>{money(tMes.facturado)} <span style={{ fontSize: 13, color: tMes.saldo > 0 ? T.pend : T.ok, fontWeight: 600 }}>· saldo {money(Math.abs(tMes.saldo))}</span></div></div>
           <Row style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-            {tMes.saldo > 0 && <button onClick={async () => { const pend = movsCliente.filter((m) => enPeriodo(m, periodo) && esCargo(m) && !pagado(m)); if (!pend.length) return; if (!confirm(`¿Marcar como PAGADOS los ${pend.length} servicios pendientes de ${cliente.nombre} del ${etiquetaPeriodo(periodo)}?`)) return; for (const m of pend) await updateDoc(doc(db, "movimientos", m.id), { estado: "pagado" }); }} style={{ ...btnPrim, background: T.ok, color: "#fff" }}>💵 Pagar todo</button>}
+            {tMes.saldo > 0 && <button onClick={async () => { const pend = movsCliente.filter((m) => enPeriodo(m, periodo) && esCargo(m) && !pagado(m)); if (!pend.length) return; if (!confirm(`¿Marcar como PAGADOS los ${pend.length} servicios pendientes de ${cliente.nombre} del ${etiquetaPeriodo(periodo)}?`)) return; for (const m of pend) await updateDoc(doc(db, "movimientos", m.id), { estado: "pagado" }); }} style={{ ...btnPrim, background: `linear-gradient(180deg,#86d18e,${T.ok})`, color: "#0e2412" }}>💵 Pagar todo</button>}
             <button onClick={() => setFactura(true)} style={btnPrim} disabled={grupos.length === 0 || !periodoValido(periodo)}>🧾 Generar factura</button></Row>
         </Row>
         <div style={{ marginTop: 14 }}><SelectorPeriodo periodo={periodo} setPeriodo={setPeriodo} dia={dia} /></div>
@@ -1070,7 +1121,7 @@ function MascotaDetalle({ mascota, cfg, duenos, servicios, movs, salud, onBack }
       <Card>
         <Row between style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
           <Row style={{ gap: 14 }}><Avatar mascota={mascota} big onClick={fotosDe(mascota)[0] ? () => setZoom(fotosDe(mascota)[0]) : null} /><div><div style={{ fontSize: 26, fontWeight: 800, color: T.cream, fontFamily: display }}>{mascota.nombre}</div><div style={{ color: T.muted, fontSize: 13.5 }}>{emojiMascota(mascota.tipo)} {mascota.raza || "—"} · {mascota.color || "—"} · {mascota.edad || "—"}</div><div style={{ color: T.rustSoft, fontSize: 13, marginTop: 2 }}>Cliente: {cliente.nombre}</div></div></Row>
-          <Row style={{ gap: 8 }}><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#e6c3b8" }}>Eliminar</button></Row>
+          <Row style={{ gap: 8 }}><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#4a2a22" }}>Eliminar</button></Row>
         </Row>
         <Galeria titulo="Fotos" imgs={fotosDe(mascota)} onZoom={setZoom} />
         <Galeria titulo="Carnet de vacunas" imgs={carnetsDe(mascota)} onZoom={setZoom} />
@@ -1085,7 +1136,7 @@ function MascotaDetalle({ mascota, cfg, duenos, servicios, movs, salud, onBack }
       <Card style={{ marginTop: 16 }}><SelectorPeriodo periodo={periodo} setPeriodo={setPeriodo} dia={dia} /></Card>
       <Row style={{ gap: 10, marginTop: 16, flexWrap: "wrap" }}>
         <button onClick={() => setFactura(periodo)} disabled={!periodoValido(periodo)} style={btnPrim}>🧾 Generar factura del periodo</button>
-        {t.saldo > 0 && <button onClick={pagarTodo} style={{ ...btnPrim, background: T.ok, color: "#fff" }}>💵 Pagar todo ({money(t.saldo)})</button>}
+        {t.saldo > 0 && <button onClick={pagarTodo} style={{ ...btnPrim, background: `linear-gradient(180deg,#86d18e,${T.ok})`, color: "#0e2412" }}>💵 Pagar todo ({money(t.saldo)})</button>}
       </Row>
 
       <Card style={{ marginTop: 16 }}>
@@ -1105,7 +1156,7 @@ function MascotaDetalle({ mascota, cfg, duenos, servicios, movs, salud, onBack }
             <Row key={s.id} between style={{ padding: "10px 0", borderBottom: i < susSalud.length - 1 ? `1px solid ${T.line}` : "none" }}>
               <div><div style={{ fontSize: 14, fontWeight: 600 }}>{s.tipo === "vacuna" ? "💉" : s.tipo === "alergia" ? "⚠️" : s.tipo === "desparasitacion" ? "🪱" : "📝"} {s.titulo}</div>
                 <div style={{ fontSize: 11.5, color: T.muted }}>{s.fecha}{s.proxima ? ` · próxima: ${s.proxima}` : ""}{s.nota ? ` · ${s.nota}` : ""}</div></div>
-              <Row style={{ gap: 8 }}>{dias !== null && dias <= 30 && <span style={{ ...badge, background: dias < 0 ? "#f8e1da" : T.pendBg, color: dias < 0 ? T.danger : T.pend, borderColor: dias < 0 ? T.danger : T.pend }}>{dias < 0 ? "vencida" : dias === 0 ? "hoy" : `${dias} d`}</span>}<button onClick={async () => { if (confirm("¿Eliminar este registro?")) await deleteDoc(doc(db, "salud", s.id)); }} style={xBtn}>✕</button></Row>
+              <Row style={{ gap: 8 }}>{dias !== null && dias <= 30 && <span style={{ ...badge, background: dias < 0 ? "#3a1f1a" : T.pendBg, color: dias < 0 ? T.danger : T.pend, borderColor: dias < 0 ? T.danger : T.pend }}>{dias < 0 ? "vencida" : dias === 0 ? "hoy" : `${dias} d`}</span>}<button onClick={async () => { if (confirm("¿Eliminar este registro?")) await deleteDoc(doc(db, "salud", s.id)); }} style={xBtn}>✕</button></Row>
             </Row>
           );
         })}
@@ -1210,7 +1261,7 @@ function FormAbono({ mascota, onClose, todasMascotas }) {
       {todasMascotas && (<><Label>Mascota</Label><select value={mascotaId} onChange={(e) => setMascotaId(e.target.value)} style={inp}><option value="">Selecciona…</option>{todasMascotas.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select><div style={{ height: 12 }} /></>)}
       <Grid2><div><Label>Fecha</Label><input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} style={inp} /></div><div><Label>Monto</Label><input type="number" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0" style={inp} /></div></Grid2>
       <div style={{ height: 12 }} /><Label>Notas (opcional)</Label><input value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="ej. abono en efectivo" style={inp} />
-      <Row style={{ gap: 10, marginTop: 20 }}><button onClick={onClose} style={{ ...btnGhost, flex: 1 }}>Cancelar</button><button onClick={guardar} disabled={g} style={{ ...btnPrim, flex: 1, background: T.ok, color: "#fff" }}>{g ? "Guardando…" : "Registrar abono"}</button></Row>
+      <Row style={{ gap: 10, marginTop: 20 }}><button onClick={onClose} style={{ ...btnGhost, flex: 1 }}>Cancelar</button><button onClick={guardar} disabled={g} style={{ ...btnPrim, flex: 1, background: `linear-gradient(180deg,#86d18e,${T.ok})`, color: "#0e2412" }}>{g ? "Guardando…" : "Registrar abono"}</button></Row>
     </Modal>
   );
 }
@@ -1365,7 +1416,7 @@ function TablaMovs({ movs, mostrarMascota, nombreMascota, readOnly }) {
     <div style={{ marginTop: 6 }}>{movs.map((m, i) => { const ab = esAbono(m); const inf = ab ? null : servInfo(m.tipoServicio); return (
       <Row key={m.id} between style={{ padding: "11px 0", borderBottom: i < movs.length - 1 ? `1px solid ${T.line}` : "none", gap: 10, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0, flex: 1 }}><span style={{ fontSize: 19, width: 24, textAlign: "center" }}>{ab ? "💵" : inf.icon}</span><div style={{ minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600 }}>{ab ? "Abono" : `${inf.nombre}${m.modalidad === "mensual" ? " · Mensualidad" : (m.cantidad > 1 ? ` · ${m.cantidad} ${m.unidad || inf.unidad}` : "")}`}{mostrarMascota && <span style={{ color: T.rust }}> — {nombreMascota(m.mascotaId)}</span>}</div><div style={{ fontSize: 11.5, color: T.muted }}>{m.fecha}{m.notas ? ` · ${m.notas}` : ""}</div></div></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}><b style={{ fontVariantNumeric: "tabular-nums", fontSize: 14.5, color: ab ? T.ok : T.text }}>{ab ? "− " : ""}{money(m.monto)}</b>{ab ? <span style={{ ...badge, background: T.okBg, color: T.ok, borderColor: "#b7d6b4" }}>Abono</span> : <button onClick={() => !readOnly && toggle(m)} style={{ ...badge, cursor: readOnly ? "default" : "pointer", ...(pagado(m) ? { background: T.okBg, color: T.ok, borderColor: "#b7d6b4" } : { background: T.pendBg, color: T.pend, borderColor: "#4a3c18" }) }}>{pagado(m) ? "✓ Pagado" : "⏳ Pendiente"}</button>}{!readOnly && <button onClick={() => borrar(m)} style={xBtn}>✕</button>}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}><b style={{ fontVariantNumeric: "tabular-nums", fontSize: 14.5, color: ab ? T.ok : T.text }}>{ab ? "− " : ""}{money(m.monto)}</b>{ab ? <span style={{ ...badge, background: T.okBg, color: T.ok, borderColor: "#3a5a36" }}>Abono</span> : <button onClick={() => !readOnly && toggle(m)} style={{ ...badge, cursor: readOnly ? "default" : "pointer", ...(pagado(m) ? { background: T.okBg, color: T.ok, borderColor: "#3a5a36" } : { background: T.pendBg, color: T.pend, borderColor: "#4a3c18" }) }}>{pagado(m) ? "✓ Pagado" : "⏳ Pendiente"}</button>}{!readOnly && <button onClick={() => borrar(m)} style={xBtn}>✕</button>}</div>
       </Row>); })}</div>
   );
 }
@@ -1474,7 +1525,7 @@ function Cobros({ duenos, mascotas, movs, abrir }) {
                 <Row style={{ gap: 8, alignItems: "center" }}>
                   <b style={{ color: T.pend, fontSize: 16, fontVariantNumeric: "tabular-nums" }}>{money(c.saldo)}</b>
                   <button onClick={() => { navigator.clipboard?.writeText(msg(c)); }} style={{ ...btnGhost, padding: "6px 10px", fontSize: 12 }} title="Copiar mensaje">📋</button>
-                  <button onClick={() => pagarTodo(c)} style={{ ...btnGhost, padding: "7px 11px", fontSize: 12.5, color: T.ok, borderColor: "#b7d6b4" }} title="Registrar que ya pagó">✓ Pagado</button>
+                  <button onClick={() => pagarTodo(c)} style={{ ...btnGhost, padding: "7px 11px", fontSize: 12.5, color: T.ok, borderColor: "#3a5a36" }} title="Registrar que ya pagó">✓ Pagado</button>
                   <button onClick={() => window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg(c))}`, "_blank")} disabled={!tel} title={!tel ? "Sin teléfono" : ""} style={{ ...btnPrim, padding: "7px 12px", fontSize: 12.5, background: tel ? "linear-gradient(180deg,#3ed47e,#1faa5a)" : T.surface2, color: tel ? "#0e2412" : T.dim }}>💬 Cobrar</button>
                 </Row>
               </Row>
@@ -1565,7 +1616,7 @@ function VistaCliente({ duenoId }) {
               <div style={{ marginTop: 12 }}>{mm.length === 0 ? <Empty texto="Sin servicios este periodo." /> : <AcordeonMovs movs={mm} readOnly />}</div>
             </Card>); })}
         <div style={{ textAlign: "center", marginTop: 30 }}>
-          <img src={logoCuerpo} alt="ADOLF" style={{ width: "100%", maxWidth: 220, borderRadius: 12, border: `1px solid ${T.line2}` }} />
+          <img src={logoCuerpo} alt="ADOLF" style={{ width: "100%", maxWidth: 220, borderRadius: 16, border: `1px solid ${T.line2}`, boxShadow: "0 10px 30px rgba(0,0,0,.4)" }} />
           <div style={{ marginTop: 12 }}><Instagram /></div>
         </div>
       </main>
@@ -1660,13 +1711,12 @@ function Info({ label, value, link }) {
   return (<div style={{ background: T.surface2, border: `1px solid ${T.line}`, borderRadius: 11, padding: "10px 12px" }}><div style={{ fontSize: 10.5, color: T.dim, textTransform: "uppercase", letterSpacing: .6 }}>{label}</div>{link ? <a className="seleccionable" href={link} style={{ color: T.rustSoft, fontWeight: 600, fontSize: 13.5, textDecoration: "none" }}>{value || "—"}</a> : <div className="seleccionable" style={{ color: T.text, fontWeight: 600, fontSize: 13.5 }}>{value || "—"}</div>}</div>);
 }
 function Modal({ title, children, onClose }) {
-  return (<div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(36,29,22,.55)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 16px", zIndex: 50, overflowY: "auto" }}><div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, border: `1px solid ${T.line2}`, borderRadius: 18, padding: 22, animation: "pop .25s ease", boxShadow: "0 20px 60px rgba(0,0,0,.45)" }}><Row between style={{ marginBottom: 16 }}><h3 style={{ fontFamily: display, fontSize: 23, fontWeight: 700, color: T.cream, letterSpacing: .5 }}>{title}</h3><button onClick={onClose} style={xBtn}>✕</button></Row>{children}</div></div>);
+  return (<div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(12,9,6,.72)", backdropFilter: "blur(3px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 16px", zIndex: 50, overflowY: "auto" }}><div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, border: `1px solid ${T.line2}`, borderRadius: 18, padding: 22, animation: "pop .25s ease", boxShadow: "0 20px 60px rgba(0,0,0,.45)" }}><Row between style={{ marginBottom: 16 }}><h3 style={{ fontFamily: display, fontSize: 23, fontWeight: 700, color: T.cream, letterSpacing: .5 }}>{title}</h3><button onClick={onClose} style={xBtn}>✕</button></Row>{children}</div></div>);
 }
 function Campo({ label, value, onChange, ph }) { return <div><Label>{label}</Label><input value={value} onChange={onChange} placeholder={ph} style={inp} /></div>; }
 const Label = ({ children }) => <div style={{ fontSize: 11.5, color: T.muted, fontWeight: 600, marginBottom: 5, letterSpacing: .3 }}>{children}</div>;
-const Regla = () => <div style={{ width: 34, height: 3, background: T.rust, borderRadius: 2, marginTop: 6 }} />;
-const H1 = ({ children }) => <div><h1 style={{ fontFamily: display, fontSize: 30, fontWeight: 700, color: T.cream, letterSpacing: .5, margin: 0 }}>{children}</h1><Regla /></div>;
-const H2 = ({ children }) => <h2 style={{ fontSize: 15, fontWeight: 700, color: T.cream, margin: 0, paddingBottom: 4, borderBottom: `2px solid ${T.rust}`, display: "inline-block" }}>{children}</h2>;
+const H1 = ({ children }) => <h1 style={{ fontFamily: display, fontSize: 30, fontWeight: 700, color: T.cream, letterSpacing: .5 }}>{children}</h1>;
+const H2 = ({ children }) => <h2 style={{ fontSize: 15, fontWeight: 700, color: T.cream }}>{children}</h2>;
 const Card = ({ children, style }) => <div style={{ ...cardBase, ...style }}>{children}</div>;
 const Empty = ({ texto }) => <p style={{ color: T.dim, fontSize: 13, padding: "18px 0", textAlign: "center" }}>{texto}</p>;
 const Pill = ({ children }) => <span style={{ fontSize: 11.5, color: T.muted, background: T.surface2, border: `1px solid ${T.line}`, borderRadius: 8, padding: "3px 9px" }}>{children}</span>;
@@ -1697,14 +1747,13 @@ function Instagram({ compact }) {
 }
 
 /* ====================== ESTILOS ====================== */
-const cardBase = { background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, padding: 18, boxShadow: T.shadow };
-const inp = { width: "100%", background: T.surface2, border: `1px solid ${T.line2}`, borderRadius: 8, padding: "10px 12px", color: T.text, fontSize: 14 };
-const btnPrim = { background: T.rust, color: "#241405", border: "none", borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: 13.5, cursor: "pointer" };
-const btnOnDark = { background: "transparent", color: T.brandText, border: "1px solid rgba(255,255,255,.22)", borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: "pointer" };
-const btnGhost = { background: "transparent", color: T.text, border: `1px solid ${T.line2}`, borderRadius: 8, padding: "9px 14px", fontWeight: 600, fontSize: 13, cursor: "pointer" };
+const cardBase = { background: T.card, border: `1px solid ${T.line}`, borderRadius: 16, padding: 18, boxShadow: T.shadow };
+const inp = { width: "100%", background: T.surface2, border: `1px solid ${T.line2}`, borderRadius: 10, padding: "10px 12px", color: T.text, fontSize: 14 };
+const btnPrim = { background: `linear-gradient(180deg,${T.rustSoft},${T.rust})`, color: "#241405", border: "none", borderRadius: 11, padding: "10px 16px", fontWeight: 700, fontSize: 13.5, cursor: "pointer", boxShadow: "0 2px 8px rgba(210,119,47,.25)" };
+const btnGhost = { background: "transparent", color: T.text, border: `1px solid ${T.line2}`, borderRadius: 11, padding: "9px 14px", fontWeight: 600, fontSize: 13, cursor: "pointer" };
 const btnSmall = { ...btnPrim, padding: "7px 12px", fontSize: 12.5 };
-const chip = { background: T.surface2, color: T.muted, border: `1px solid ${T.line2}`, borderRadius: 8, padding: "9px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
-const chipOn = { background: "#fbe6d0", borderColor: T.rust, color: T.rustSoft };
-const tab = (on) => ({ background: on ? T.rust : "transparent", color: on ? "#241405" : T.brandMuted, border: "none", borderRadius: 8, padding: "7px 13px", fontSize: 13, fontWeight: 700, cursor: "pointer" });
+const chip = { background: T.surface2, color: T.muted, border: `1px solid ${T.line2}`, borderRadius: 10, padding: "9px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
+const chipOn = { background: "#4a2f17", borderColor: T.rust, color: T.rustSoft };
+const tab = (on) => ({ background: on ? T.rust : "transparent", color: on ? "#241405" : T.muted, border: "none", borderRadius: 9, padding: "7px 13px", fontSize: 13, fontWeight: 700, cursor: "pointer" });
 const badge = { fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "3px 10px", border: "1px solid" };
 const xBtn = { background: "transparent", border: "none", color: T.dim, fontSize: 15, cursor: "pointer", padding: 4, lineHeight: 1 };
