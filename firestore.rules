@@ -1,9 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Mascotas, servicios y movimientos — acceso abierto a la app
+    // Acceso abierto a la app (mismo criterio que antes). Endurecer cuando se agregue inicio de sesión real.
+    match /duenos/{id}      { allow read, write: if true; }
     match /mascotas/{id}    { allow read, write: if true; }
     match /servicios/{id}   { allow read, write: if true; }
     match /movimientos/{id} { allow read, write: if true; }
+    match /citas/{id}       { allow read, write: if true; }
+    match /salud/{id}       { allow read, write: if true; }
+    match /bloqueos/{id}    { allow read, write: if true; }
+    // Día de corte de facturación (config/facturacion)
+    match /config/{id}      { allow read, write: if true; }
   }
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { db } from "./firebase";
 import {
-  collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, query, orderBy,
+  collection, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, doc, query, orderBy,
 } from "firebase/firestore";
 import logo from "./assets/logo.svg";
 import logoCara from "./assets/logo-cara.jpg";
@@ -9,13 +9,14 @@ import logoCuerpo from "./assets/logo-cuerpo.jpg";
 
 /* ====================== TEMA ====================== */
 const T = {
-  bg: "#241d16", surface: "#2e261d", surface2: "#382f24", card: "#2b231b",
-  line: "#3d3327", line2: "#4a3d2e",
-  rust: "#d2772f", rustSoft: "#e0934f", tan: "#e3ad70",
-  cream: "#f4ede3", text: "#efe7da", muted: "#b3a796", dim: "#8a7d6c",
-  ok: "#74c47d", okBg: "#27361f", pend: "#e8b24a", pendBg: "#352c14",
-  info: "#6fb6d8", infoBg: "#1d2d35",
-  danger: "#e0735a", shadow: "0 2px 10px rgba(0,0,0,.28)",
+  bg: "#f6f0e6", surface: "#fffdf8", surface2: "#f1e8d8", card: "#fffdf8",
+  line: "#e5dac7", line2: "#d3c4a9",
+  rust: "#d2772f", rustSoft: "#9a4c0f", tan: "#8f5410",
+  cream: "#241d16", text: "#2d241a", muted: "#6a5c49", dim: "#85765f",
+  ok: "#2b7a37", okBg: "#e2f0dc", pend: "#94640a", pendBg: "#faefcf",
+  info: "#1f6f94", infoBg: "#dfeef5",
+  danger: "#b3402a", shadow: "0 1px 2px rgba(50,33,12,.08)",
+  brand: "#241d16", brandText: "#f4ede3", brandMuted: "#b3a796",
 };
 const display = "'Barlow Condensed', system-ui, sans-serif";
 const TAGLINE = "🐾 Bienestar y mantenimiento para tu mascota";
@@ -93,6 +94,31 @@ function comprimirImagen(file, cb, max = 700, q = 0.78) {
     r.readAsDataURL(file);
   } catch { finish(null); }
 }
+/* ====== CICLO DE FACTURACIÓN (día de corte fijo) ======
+   Con día de corte 15, el ciclo va del 15 de un mes al 14 del siguiente. Día 1 = mes calendario.
+   Si el mes no tiene ese día (ej. 31 en abril) se usa su último día. */
+const pad2 = (n) => String(n).padStart(2, "0");
+const ultimoDia = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const isoDe = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
+const sumaDias = (f, n) => { const x = new Date(f + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const inicioCiclo = (y, m, d) => isoDe(y, m, Math.min(d, ultimoDia(y, m)));
+function cicloDe(ref, dia) {
+  const d = Math.min(31, Math.max(1, Math.round(Number(dia)) || 1));
+  const [y, m, dd] = ref.split("-").map(Number);
+  let sy = y, sm = m;
+  if (dd < Math.min(d, ultimoDia(y, m))) { sm -= 1; if (sm === 0) { sm = 12; sy -= 1; } }
+  let ny = sy, nm = sm + 1; if (nm === 13) { nm = 1; ny += 1; }
+  return { desde: inicioCiclo(sy, sm, d), hasta: sumaDias(inicioCiclo(ny, nm, d), -1) };
+}
+const cicloAnterior = (p, dia) => cicloDe(sumaDias(p.desde, -1), dia);
+const cicloSiguiente = (p, dia) => cicloDe(sumaDias(p.hasta, 1), dia);
+const enPeriodo = (m, p) => !!m.fecha && m.fecha >= p.desde && m.fecha <= p.hasta;
+const corto = (f) => { const [y, m, d] = f.split("-").map(Number); return `${d} ${MES_CORTO[m - 1]} ${y}`; };
+const MES_CORTO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const etiquetaPeriodo = (p) => `${corto(p.desde)} – ${corto(p.hasta)}`;
+const periodoValido = (p) => p.desde && p.hasta && p.desde <= p.hasta;
+const diaCorteDe = (cliente, cfg) => Number(cliente && cliente.diaCorte) || Number(cfg && cfg.diaCorte) || 1;
+
 const fotosDe = (m) => (m && Array.isArray(m.fotos) && m.fotos.length) ? m.fotos : (m && m.foto ? [m.foto] : []);
 const carnetsDe = (m) => (m && Array.isArray(m.carnets) && m.carnets.length) ? m.carnets : (m && m.carnet ? [m.carnet] : []);
 const pesoBase64 = (arr) => arr.reduce((a, s) => a + Math.ceil((s || "").length * 0.75), 0);
@@ -118,11 +144,12 @@ function GlobalCSS() {
   return (<style>{`
     * { -webkit-user-select: none; -ms-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
     input, textarea, select, [contenteditable="true"], .seleccionable { -webkit-user-select: text; -ms-user-select: text; user-select: text; }
-    input, select, textarea { color-scheme: dark; transition: border-color .14s ease; }
+    input, select, textarea { color-scheme: light; transition: border-color .14s ease; }
     select option { background: ${T.surface}; color: ${T.text}; }
     html { scroll-behavior: smooth; }
     html, body, #root { min-height: 100%; }
     body { margin: 0; background: ${T.bg}; }
+    h1, h2 { text-wrap: balance; }
     /* Respeta el notch / barra de estado del iPhone en modo app instalada */
     .adolf-header { padding-top: max(11px, env(safe-area-inset-top)) !important; padding-left: max(18px, env(safe-area-inset-left)) !important; padding-right: max(18px, env(safe-area-inset-right)) !important; }
     .adolf-main { padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); padding-bottom: max(80px, calc(env(safe-area-inset-bottom) + 60px)); }
@@ -250,7 +277,7 @@ function BannerInstalar() {
   if (!visible) return null;
   return (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, background: "linear-gradient(180deg,#33271a,#2b2218)", border: `1px solid ${T.rust}`, borderRadius: 14, padding: "11px 14px", marginBottom: 16, boxShadow: T.shadow, animation: "pop .3s ease" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, background: T.brand, color: T.brandText, border: `1px solid ${T.rust}`, borderRadius: 10, padding: "11px 14px", marginBottom: 16, boxShadow: T.shadow, animation: "pop .3s ease" }}>
         <img src={logoCara} alt="" style={{ height: 40, width: 40, borderRadius: 11, objectFit: "cover", flexShrink: 0, border: `1px solid ${T.line2}` }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13.5, fontWeight: 700, color: T.cream }}>Instala ADOLF en tu celular</div>
@@ -343,14 +370,14 @@ function Login({ onOk }) {
   const [u, setU] = useState(""), [p, setP] = useState(""), [err, setErr] = useState("");
   const enviar = () => { if (u.trim().toUpperCase() === USUARIO && p === CLAVE) onOk(); else setErr("Usuario o contraseña incorrectos."); };
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: `radial-gradient(1200px 600px at 50% -10%, #36291d 0%, ${T.bg} 60%)`, padding: 20 }}>
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, padding: 20 }}>
       <div style={{ width: "100%", maxWidth: 380, animation: "pop .4s ease" }}>
         <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <img src={logoCuerpo} alt="ADOLF" style={{ width: "100%", maxWidth: 290, borderRadius: 18, border: `1px solid ${T.line2}`, boxShadow: "0 12px 40px rgba(0,0,0,.45)" }} />
+          <img src={logoCuerpo} alt="ADOLF" style={{ width: "100%", maxWidth: 290, borderRadius: 12, border: `1px solid ${T.line2}` }} />
           <div style={{ color: T.rust, fontSize: 12, marginTop: 12, fontWeight: 600 }}>{TAGLINE}</div>
           <div style={{ marginTop: 12 }}><Instagram compact /></div>
         </div>
-        <div style={{ background: T.surface, border: `1px solid ${T.line}`, borderRadius: 18, padding: 22, boxShadow: T.shadow }}>
+        <div style={{ background: T.surface, border: `1px solid ${T.line}`, borderRadius: 10, padding: 22, boxShadow: T.shadow }}>
           <Label>Usuario</Label><input value={u} onChange={(e) => setU(e.target.value)} placeholder="Yelianny" style={inp} onKeyDown={(e) => e.key === "Enter" && enviar()} />
           <div style={{ height: 14 }} /><Label>Contraseña</Label><input type="password" value={p} onChange={(e) => setP(e.target.value)} placeholder="••••••••" style={inp} onKeyDown={(e) => e.key === "Enter" && enviar()} />
           {err && <div style={{ color: T.danger, fontSize: 12.5, marginTop: 12 }}>{err}</div>}
@@ -381,9 +408,23 @@ function useDatos() {
   return { duenos, mascotas, servicios, movs, citas, salud, bloqueos };
 }
 
+/* ====================== CONFIGURACIÓN (día de corte global) ====================== */
+const CFG_LS = "adolf_dia_corte";
+function useConfig() {
+  const [diaCorte, setDia] = useState(() => Number(localStorage.getItem(CFG_LS)) || 1);
+  useEffect(() => onSnapshot(doc(db, "config", "facturacion"), (s) => { if (s.exists() && s.data().diaCorte) { setDia(Number(s.data().diaCorte)); localStorage.setItem(CFG_LS, String(s.data().diaCorte)); } }, () => {}), []);
+  const guardar = async (d) => {
+    const v = Math.min(31, Math.max(1, Math.round(Number(d)) || 1));
+    localStorage.setItem(CFG_LS, String(v)); setDia(v);
+    try { await setDoc(doc(db, "config", "facturacion"), { diaCorte: v }, { merge: true }); return true; } catch { return false; }
+  };
+  return { diaCorte, guardar };
+}
+
 /* ====================== PANEL ====================== */
 function Panel({ onLogout }) {
   const datos = useDatos();
+  const cfg = useConfig();
   const { duenos, mascotas, servicios, movs, citas, salud, bloqueos } = datos;
   const [vista, setVista] = useState("resumen");
   const [clienteSel, setClienteSel] = useState(null);
@@ -413,24 +454,24 @@ function Panel({ onLogout }) {
 
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.text }}>
-      <header style={{ position: "sticky", top: 0, zIndex: 20, background: "linear-gradient(180deg, rgba(46,38,29,.96), rgba(36,29,22,.92))", backdropFilter: "blur(8px)", borderBottom: `1px solid ${T.line}` }}>
+      <header style={{ position: "sticky", top: 0, zIndex: 20, background: T.brand, borderBottom: `3px solid ${T.rust}` }}>
         <div className="adolf-header" style={{ maxWidth: 1100, margin: "0 auto", padding: "11px 18px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <img src={logoCara} alt="" style={{ height: 40, width: 40, borderRadius: 11, objectFit: "cover", cursor: "pointer", border: `1px solid ${T.line2}` }} onClick={() => reset("resumen")} />
-          <div style={{ cursor: "pointer" }} onClick={() => reset("resumen")}><div style={{ fontFamily: display, fontSize: 27, fontWeight: 700, letterSpacing: 3, color: T.cream, lineHeight: .9 }}>ADOLF</div><div style={{ fontSize: 9.5, color: T.rust, letterSpacing: 2.5, textTransform: "uppercase" }}>Gestión de servicios</div></div>
-          <nav style={{ marginLeft: "auto", display: "flex", gap: 4, background: T.surface, borderRadius: 12, padding: 4, border: `1px solid ${T.line}`, flexWrap: "wrap" }}>
+          <img src={logoCara} alt="" style={{ height: 40, width: 40, borderRadius: 11, objectFit: "cover", cursor: "pointer", border: `1px solid rgba(255,255,255,.18)` }} onClick={() => reset("resumen")} />
+          <div style={{ cursor: "pointer" }} onClick={() => reset("resumen")}><div style={{ fontFamily: display, fontSize: 27, fontWeight: 700, letterSpacing: 3, color: T.brandText, lineHeight: .9 }}>ADOLF</div><div style={{ fontSize: 9.5, color: T.rust, letterSpacing: 2.5, textTransform: "uppercase" }}>Gestión de servicios</div></div>
+          <nav style={{ marginLeft: "auto", display: "flex", gap: 4, background: "rgba(255,255,255,.07)", borderRadius: 10, padding: 3, flexWrap: "wrap" }}>
             {[["resumen","Resumen"],["clientes","Clientes"],["bienvenida","Bienvenida"],["agenda", citasHoy ? `Agenda (${citasHoy})` : "Agenda"],["servicios","Servicios"],["cobros", clientesPorCobrar ? `Por cobrar (${clientesPorCobrar})` : "Por cobrar"]].map(([k, l]) => (
               <button key={k} onClick={() => reset(k)} style={tab(vista === k && !clienteSel && !mascotaSel)}>{l}</button>
             ))}
           </nav>
           <Campana notis={noti.notis} noLeidas={noti.noLeidas} marcarLeidas={noti.marcarLeidas} onIr={irANoti} />
-          <button onClick={() => setAdmin(true)} title="Administración" style={{ ...btnGhost, padding: "8px 11px", fontSize: 16 }}>⚙️</button>
-          <button onClick={onLogout} style={{ ...btnGhost, padding: "8px 12px" }}>Salir</button>
+          <button onClick={() => setAdmin(true)} title="Administración" style={{ ...btnOnDark, padding: "8px 11px", fontSize: 16 }}>⚙️</button>
+          <button onClick={onLogout} style={{ ...btnOnDark, padding: "8px 12px" }}>Salir</button>
         </div>
       </header>
       <main className="adolf-main" style={{ maxWidth: 1100, margin: "0 auto", padding: "22px 18px 80px" }}>
         <BannerInstalar />
-        {mascota ? <MascotaDetalle mascota={mascota} duenos={duenos} servicios={servicios} movs={movs} salud={salud} onBack={() => setMascotaSel(null)} />
-          : cliente ? <ClienteDetalle cliente={cliente} mascotas={mascotas} servicios={servicios} movs={movs} duenos={duenos} abrirMascota={(id) => setMascotaSel(id)} onBack={() => setClienteSel(null)} />
+        {mascota ? <MascotaDetalle cfg={cfg} mascota={mascota} duenos={duenos} servicios={servicios} movs={movs} salud={salud} onBack={() => setMascotaSel(null)} />
+          : cliente ? <ClienteDetalle cfg={cfg} cliente={cliente} mascotas={mascotas} servicios={servicios} movs={movs} duenos={duenos} abrirMascota={(id) => setMascotaSel(id)} onBack={() => setClienteSel(null)} />
           : vista === "resumen" ? <Resumen datos={datos} irMascota={(id) => setMascotaSel(id)} />
           : vista === "clientes" ? <Clientes duenos={duenos} mascotas={mascotas} abrir={(id) => setClienteSel(id)} abrirMascota={(id) => setMascotaSel(id)} />
           : vista === "bienvenida" ? <Bienvenida duenos={duenos} mascotas={mascotas} />
@@ -439,7 +480,7 @@ function Panel({ onLogout }) {
           : <Servicios mascotas={mascotas} servicios={servicios} movs={movs} />}
       </main>
       {noti.toast && <Toast noti={noti.toast} onClose={noti.cerrarToast} onIr={irANoti} />}
-      {admin && <AdminPanel datos={datos} onClose={() => setAdmin(false)} />}
+      {admin && <AdminPanel cfg={cfg} datos={datos} onClose={() => setAdmin(false)} />}
     </div>
   );
 }
@@ -530,10 +571,12 @@ function RecordatoriosPago({ pendientes, duenos, mes, onClose }) {
 }
 
 /* ====================== PANEL DE ADMINISTRACIÓN ====================== */
-function AdminPanel({ datos, onClose }) {
+function AdminPanel({ datos, cfg, onClose }) {
   const { duenos, mascotas, servicios, movs, citas, salud } = datos;
   const [mes, setMes] = useState(mesActual());
   const [recordatorios, setRecordatorios] = useState(false);
+  const [diaTxt, setDiaTxt] = useState(String(cfg.diaCorte)), [okDia, setOkDia] = useState("");
+  const guardarDia = async () => { const ok = await cfg.guardar(diaTxt); setOkDia(ok ? "Guardado" : "Guardado solo en este equipo (faltan permisos de la base para la colección config)"); };
   const mesesDisp = useMemo(() => { const s = new Set(movs.map((m) => mesDe(m.fecha)).filter(Boolean)); s.add(mesActual()); return [...s].sort().reverse(); }, [movs]);
   const t = totales(movs.filter((m) => mesDe(m.fecha) === mes));
   const porTipo = SERVICIOS.map((s) => { const it = t.cargos.filter((m) => m.tipoServicio === s.id); return { ...s, total: it.reduce((a, m) => a + Number(m.monto || 0), 0), n: it.length }; }).filter((x) => x.n > 0).sort((a, b) => b.total - a.total);
@@ -580,6 +623,11 @@ function AdminPanel({ datos, onClose }) {
 
   return (
     <Modal title="⚙️ Administración" onClose={onClose}>
+      <div style={{ background: T.surface2, border: `1px solid ${T.line}`, borderRadius: 10, padding: 13, marginBottom: 16 }}>
+        <Label>Día de corte de facturación (global)</Label>
+        <Row style={{ gap: 8 }}><input type="number" min="1" max="31" value={diaTxt} onChange={(e) => { setDiaTxt(e.target.value); setOkDia(""); }} style={{ ...inp, width: 90 }} /><button onClick={guardarDia} style={btnSmall}>Guardar</button></Row>
+        <div style={{ fontSize: 11.5, color: T.muted, marginTop: 7, lineHeight: 1.5 }}>Con día {Number(diaTxt) || 1} el ciclo va del {Number(diaTxt) || 1} de un mes al {Number(diaTxt) > 1 ? Number(diaTxt) - 1 : "último día"} del siguiente. Cada cliente puede tener su propio día al editarlo. {okDia && <b style={{ color: T.ok }}>{okDia}.</b>}</div>
+      </div>
       <Label>Mes para reportes y exportación</Label>
       <select value={mes} onChange={(e) => setMes(e.target.value)} style={{ ...inp, marginBottom: 16 }}>{mesesDisp.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}</select>
 
@@ -686,8 +734,8 @@ function Agenda({ mascotas, servicios, citas, movs, bloqueos = [] }) {
             <Row key={c.id} between style={{ padding: "9px 0", borderBottom: `1px solid ${T.line}`, gap: 8, flexWrap: "wrap" }}>
               <div style={{ fontSize: 13.5 }}>{inf.icon} {nombreMascota(c.mascotaId)} · {inf.nombre}<div style={{ fontSize: 11.5, color: T.muted }}>{c.fecha} {c.hora}{c.nota ? ` · ${c.nota}` : ""}</div></div>
               <Row style={{ gap: 6 }}>
-                <button onClick={() => confirmar(c)} style={{ ...btnSmall, background: `linear-gradient(180deg,#86d18e,${T.ok})`, color: "#0e2412" }}>✓ Confirmar</button>
-                <button onClick={() => rechazar(c)} style={{ ...btnGhost, color: T.danger, borderColor: "#4a2a22", padding: "7px 10px", fontSize: 12.5 }}>Rechazar</button>
+                <button onClick={() => confirmar(c)} style={{ ...btnSmall, background: T.ok, color: "#fff" }}>✓ Confirmar</button>
+                <button onClick={() => rechazar(c)} style={{ ...btnGhost, color: T.danger, borderColor: "#e6c3b8", padding: "7px 10px", fontSize: 12.5 }}>Rechazar</button>
               </Row>
             </Row>
           ); })}
@@ -708,11 +756,11 @@ function Agenda({ mascotas, servicios, citas, movs, bloqueos = [] }) {
             const bloqDia = bloqueos.filter((b) => b.fecha === iso).sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
             const todoBloq = bloqDia.find((b) => !b.hora);
             return (
-              <div key={i} style={{ background: esHoy ? "#33271a" : T.card, border: `1px solid ${esHoy ? T.rust : T.line}`, borderRadius: 15, padding: 13, minHeight: 210 }}>
+              <div key={i} style={{ background: esHoy ? "#fbecd9" : T.card, border: `1px solid ${esHoy ? T.rust : T.line}`, borderRadius: 15, padding: 13, minHeight: 210 }}>
                 <div style={{ textAlign: "center", paddingBottom: 10, borderBottom: `1px solid ${T.line}`, marginBottom: 10 }}><div style={{ fontSize: 11.5, color: T.muted, textTransform: "uppercase", letterSpacing: .5 }}>{DIAS[i]}</div><div style={{ fontSize: 21, fontWeight: 800, color: esHoy ? T.rust : T.cream }}>{d.getDate()}</div></div>
-                {todoBloq && <div style={{ background: "#3a1f1a", border: `1px solid ${T.danger}`, borderRadius: 8, padding: "5px 7px", marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: 10.5, color: T.danger, fontWeight: 700 }}>🔒 Día bloqueado{todoBloq.motivo ? `: ${todoBloq.motivo}` : ""}</span><button onClick={() => quitarBloqueo(todoBloq)} style={{ ...xBtn, fontSize: 11 }}>✕</button></div>}
+                {todoBloq && <div style={{ background: "#f8e1da", border: `1px solid ${T.danger}`, borderRadius: 8, padding: "5px 7px", marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: 10.5, color: T.danger, fontWeight: 700 }}>🔒 Día bloqueado{todoBloq.motivo ? `: ${todoBloq.motivo}` : ""}</span><button onClick={() => quitarBloqueo(todoBloq)} style={{ ...xBtn, fontSize: 11 }}>✕</button></div>}
                 {!todoBloq && bloqDia.filter((b) => b.hora).map((b) => (
-                  <div key={b.id} style={{ background: "#33271a", border: `1px dashed ${T.danger}`, borderRadius: 8, padding: "5px 7px", marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: 10.5, color: T.danger, fontWeight: 700 }}>🔒 {b.hora}{b.motivo ? ` · ${b.motivo}` : ""}</span><button onClick={() => quitarBloqueo(b)} style={{ ...xBtn, fontSize: 11 }}>✕</button></div>
+                  <div key={b.id} style={{ background: "#f8e1da", border: `1px dashed ${T.danger}`, borderRadius: 8, padding: "5px 7px", marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: 10.5, color: T.danger, fontWeight: 700 }}>🔒 {b.hora}{b.motivo ? ` · ${b.motivo}` : ""}</span><button onClick={() => quitarBloqueo(b)} style={{ ...xBtn, fontSize: 11 }}>✕</button></div>
                 ))}
                 {delDia.length === 0 && !bloqDia.length ? <div style={{ fontSize: 11, color: T.dim, textAlign: "center", paddingTop: 8 }}>—</div> : delDia.map((c) => { const inf = servInfo(c.tipoServicio); const est = c.estado || "agendado"; const esSol = est === "solicitado"; const esRec = est === "rechazado"; return (
                   <div key={c.id} style={{ background: T.surface2, border: esSol ? `1px dashed ${T.rust}` : `1px solid ${T.line2}`, borderLeft: `3px solid ${colorEstado(est)}`, borderRadius: 10, padding: "9px 10px", marginBottom: 8, opacity: esRec ? .6 : 1 }}>
@@ -830,7 +878,7 @@ function Clientes({ duenos, mascotas, abrir, abrirMascota }) {
         : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 14, marginTop: 18 }}>
             {lista.map((d) => { const sus = mascotas.filter((m) => m.duenoId === d.id); return (
               <div key={d.id} onClick={() => abrir(d.id)} style={{ ...cardBase, cursor: "pointer", transition: "transform .12s, border-color .12s" }} onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.borderColor = T.rust; }} onMouseLeave={(e) => { e.currentTarget.style.transform = "none"; e.currentTarget.style.borderColor = T.line; }}>
-                <Row style={{ gap: 11 }}><div style={{ width: 46, height: 46, borderRadius: 13, background: `linear-gradient(135deg,${T.rust},${T.tan})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800, color: "#241405" }}>{(d.nombre || "?").charAt(0).toUpperCase()}</div><div style={{ minWidth: 0 }}><div style={{ fontSize: 17, fontWeight: 700, color: T.cream }}>{d.nombre}</div><div style={{ fontSize: 12, color: T.muted }}>{d.telefono || "sin teléfono"}</div></div></Row>
+                <Row style={{ gap: 11 }}><div style={{ width: 46, height: 46, borderRadius: 13, background: `T.rust`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800, color: "#241405" }}>{(d.nombre || "?").charAt(0).toUpperCase()}</div><div style={{ minWidth: 0 }}><div style={{ fontSize: 17, fontWeight: 700, color: T.cream }}>{d.nombre}</div><div style={{ fontSize: 12, color: T.muted }}>{d.telefono || "sin teléfono"}</div></div></Row>
                 <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap: "wrap" }}>{sus.length === 0 ? <Pill>Sin mascotas</Pill> : [...sus].sort((a, b) => { const ma = q && [a.nombre, a.raza].some((v) => (v || "").toLowerCase().includes(q)); const mb = q && [b.nombre, b.raza].some((v) => (v || "").toLowerCase().includes(q)); return (mb ? 1 : 0) - (ma ? 1 : 0); }).slice(0, 4).map((m) => { const match = q && [m.nombre, m.raza].some((v) => (v || "").toLowerCase().includes(q)); return <button key={m.id} onClick={(e) => { e.stopPropagation(); abrirMascota(m.id); }} style={{ fontSize: 11.5, color: match ? T.rustSoft : T.muted, background: T.surface2, border: `1px solid ${match ? T.rust : T.line}`, borderRadius: 8, padding: "3px 9px", cursor: "pointer" }}>{m.nombre}</button>; })}{sus.length > 4 && <Pill>+{sus.length - 4}</Pill>}</div>
               </div>); })}
           </div>}
@@ -842,47 +890,66 @@ function Clientes({ duenos, mascotas, abrir, abrirMascota }) {
 
 function FormDueno({ inicial, onClose }) {
   const editando = !!inicial.id;
-  const [f, setF] = useState({ nombre: "", telefono: "", email: "", ...inicial });
+  const [f, setF] = useState({ nombre: "", telefono: "", email: "", diaCorte: "", ...inicial });
   const [g, setG] = useState(false); const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const guardar = async () => { if (!f.nombre.trim()) return alert("El nombre es obligatorio."); setG(true); const data = { nombre: f.nombre.trim(), telefono: f.telefono.trim(), email: f.email.trim() }; try { if (editando) await updateDoc(doc(db, "duenos", f.id), data); else await addDoc(collection(db, "duenos"), { ...data, createdAt: Date.now() }); onClose(); } catch (e) { alert("Error: " + e.message); setG(false); } };
+  const guardar = async () => { if (!f.nombre.trim()) return alert("El nombre es obligatorio."); const dc = f.diaCorte === "" || f.diaCorte == null ? "" : Math.round(Number(f.diaCorte)); if (dc !== "" && !(dc >= 1 && dc <= 31)) return alert("El día de corte debe estar entre 1 y 31, o déjalo vacío para usar el global."); setG(true); const data = { nombre: f.nombre.trim(), telefono: f.telefono.trim(), email: f.email.trim(), diaCorte: dc }; try { if (editando) await updateDoc(doc(db, "duenos", f.id), data); else await addDoc(collection(db, "duenos"), { ...data, createdAt: Date.now() }); onClose(); } catch (e) { alert("Error: " + e.message); setG(false); } };
   return (
     <Modal title={editando ? "Editar cliente" : "Nuevo cliente"} onClose={onClose}>
       <Campo label="Nombre del cliente *" value={f.nombre} onChange={set("nombre")} /><div style={{ height: 10 }} />
       <Grid2><Campo label="Teléfono" value={f.telefono} onChange={set("telefono")} ph="ej. 3001234567" /><Campo label="Correo" value={f.email} onChange={set("email")} /></Grid2>
+      <div style={{ height: 10 }} /><Campo label="Día de corte propio (opcional)" value={f.diaCorte ?? ""} onChange={set("diaCorte")} ph="vacío = usa el día global" />
       <div style={{ fontSize: 11, color: T.dim, marginTop: 6 }}>El prefijo +57 (Colombia) se agrega automáticamente al enviar por WhatsApp.</div>
       <Row style={{ gap: 10, marginTop: 20 }}><button onClick={onClose} style={{ ...btnGhost, flex: 1 }}>Cancelar</button><button onClick={guardar} disabled={g} style={{ ...btnPrim, flex: 1 }}>{g ? "Guardando…" : "Guardar"}</button></Row>
     </Modal>
   );
 }
 
+/* ====================== SELECTOR DE PERIODO ====================== */
+function SelectorPeriodo({ periodo, setPeriodo, dia }) {
+  const valido = periodoValido(periodo);
+  return (
+    <div>
+      <Row style={{ gap: 8, flexWrap: "wrap" }}>
+        <button onClick={() => setPeriodo(cicloAnterior(periodo, dia))} style={btnGhost} title="Ciclo anterior">‹</button>
+        <div><Label>Desde</Label><input type="date" value={periodo.desde} onChange={(e) => setPeriodo({ ...periodo, desde: e.target.value })} style={{ ...inp, width: "auto" }} /></div>
+        <div><Label>Hasta</Label><input type="date" value={periodo.hasta} onChange={(e) => setPeriodo({ ...periodo, hasta: e.target.value })} style={{ ...inp, width: "auto" }} /></div>
+        <button onClick={() => setPeriodo(cicloSiguiente(periodo, dia))} style={btnGhost} title="Ciclo siguiente">›</button>
+        <button onClick={() => setPeriodo(cicloDe(hoy(), dia))} style={btnGhost}>Ciclo actual</button>
+      </Row>
+      <div style={{ fontSize: 11.5, color: valido ? T.muted : T.danger, marginTop: 6 }}>{valido ? `Día de corte ${dia} · ${etiquetaPeriodo(periodo)}` : "La fecha «Desde» debe ser anterior o igual a «Hasta»."}</div>
+    </div>
+  );
+}
+
 /* ====================== DETALLE CLIENTE ====================== */
-function ClienteDetalle({ cliente, mascotas, servicios, movs, duenos, abrirMascota, onBack }) {
+function ClienteDetalle({ cliente, cfg, mascotas, servicios, movs, duenos, abrirMascota, onBack }) {
   const [editar, setEditar] = useState(false), [formMascota, setFormMascota] = useState(null), [compartir, setCompartir] = useState(false);
-  const [mes, setMes] = useState(mesActual()), [factura, setFactura] = useState(false);
+  const dia = diaCorteDe(cliente, cfg);
+  const [periodo, setPeriodo] = useState(() => cicloDe(hoy(), dia)), [factura, setFactura] = useState(false);
   const sus = mascotas.filter((m) => m.duenoId === cliente.id);
   const idsSus = sus.map((m) => m.id);
   const movsCliente = movs.filter((m) => idsSus.includes(m.mascotaId));
-  const tMes = totales(movsCliente.filter((m) => mesDe(m.fecha) === mes));
-  const mesesDisp = useMemo(() => { const s = new Set(movsCliente.map((m) => mesDe(m.fecha)).filter(Boolean)); s.add(mesActual()); return [...s].sort().reverse(); }, [movsCliente]);
-  const grupos = sus.map((m) => { const mm = movs.filter((x) => x.mascotaId === m.id && mesDe(x.fecha) === mes); return { mascota: m, cargos: mm.filter(esCargo), abonos: mm.filter(esAbono) }; }).filter((g) => g.cargos.length || g.abonos.length);
+  const tMes = totales(movsCliente.filter((m) => enPeriodo(m, periodo)));
+  const grupos = sus.map((m) => { const mm = movs.filter((x) => x.mascotaId === m.id && enPeriodo(x, periodo)); return { mascota: m, cargos: mm.filter(esCargo), abonos: mm.filter(esAbono) }; }).filter((g) => g.cargos.length || g.abonos.length);
   const borrar = async () => { if (sus.length) return alert("Este cliente tiene mascotas. Reasígnalas o elimínalas primero."); if (!confirm(`¿Eliminar al cliente ${cliente.nombre}?`)) return; await deleteDoc(doc(db, "duenos", cliente.id)); onBack(); };
   return (
     <div style={{ animation: "pop .35s ease" }}>
       <button onClick={onBack} style={{ ...btnGhost, marginBottom: 14 }}>← Clientes</button>
       <Card>
         <Row between style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
-          <Row style={{ gap: 14 }}><div style={{ width: 56, height: 56, borderRadius: 15, background: `linear-gradient(135deg,${T.rust},${T.tan})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, fontWeight: 800, color: "#241405" }}>{(cliente.nombre || "?").charAt(0).toUpperCase()}</div><div><div style={{ fontSize: 26, fontWeight: 800, color: T.cream, fontFamily: display }}>{cliente.nombre}</div><div style={{ color: T.muted, fontSize: 13.5 }}>{sus.length} mascota{sus.length !== 1 ? "s" : ""}</div></div></Row>
-          <Row style={{ gap: 8, flexWrap: "wrap" }}><button onClick={() => setCompartir(true)} style={btnPrim}>🔗 Compartir</button><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#4a2a22" }}>Eliminar</button></Row>
+          <Row style={{ gap: 14 }}><div style={{ width: 56, height: 56, borderRadius: 15, background: `T.rust`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, fontWeight: 800, color: "#241405" }}>{(cliente.nombre || "?").charAt(0).toUpperCase()}</div><div><div style={{ fontSize: 26, fontWeight: 800, color: T.cream, fontFamily: display }}>{cliente.nombre}</div><div style={{ color: T.muted, fontSize: 13.5 }}>{sus.length} mascota{sus.length !== 1 ? "s" : ""}</div></div></Row>
+          <Row style={{ gap: 8, flexWrap: "wrap" }}><button onClick={() => setCompartir(true)} style={btnPrim}>🔗 Compartir</button><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#e6c3b8" }}>Eliminar</button></Row>
         </Row>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10, marginTop: 16 }}><Info label="Teléfono" value={cliente.telefono} link={cliente.telefono ? `tel:${cliente.telefono}` : null} /><Info label="Correo" value={cliente.email} link={cliente.email ? `mailto:${cliente.email}` : null} /></div>
       </Card>
       <Card style={{ marginTop: 16 }}>
         <Row between style={{ flexWrap: "wrap", gap: 10 }}>
-          <div><Label>Factura del mes (todas las mascotas)</Label><div style={{ fontSize: 22, fontWeight: 800, color: T.tan, marginTop: 4 }}>{money(tMes.facturado)} <span style={{ fontSize: 13, color: tMes.saldo > 0 ? T.pend : T.ok, fontWeight: 600 }}>· saldo {money(Math.abs(tMes.saldo))}</span></div></div>
-          <Row style={{ gap: 8, flexWrap: "wrap" }}><select value={mes} onChange={(e) => setMes(e.target.value)} style={{ ...inp, width: "auto" }}>{mesesDisp.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}</select>
-            {tMes.saldo > 0 && <button onClick={async () => { const pend = movsCliente.filter((m) => mesDe(m.fecha) === mes && esCargo(m) && !pagado(m)); if (!pend.length) return; if (!confirm(`¿Marcar como PAGADOS los ${pend.length} servicios pendientes de ${cliente.nombre} en ${nombreMes(mes)}?`)) return; for (const m of pend) await updateDoc(doc(db, "movimientos", m.id), { estado: "pagado" }); }} style={{ ...btnPrim, background: `linear-gradient(180deg,#86d18e,${T.ok})`, color: "#0e2412" }}>💵 Pagar todo</button>}
-            <button onClick={() => setFactura(true)} style={btnPrim} disabled={grupos.length === 0}>🧾 Generar factura</button></Row>
+          <div><Label>Factura del periodo (todas las mascotas)</Label><div style={{ fontSize: 22, fontWeight: 800, color: T.tan, marginTop: 4 }}>{money(tMes.facturado)} <span style={{ fontSize: 13, color: tMes.saldo > 0 ? T.pend : T.ok, fontWeight: 600 }}>· saldo {money(Math.abs(tMes.saldo))}</span></div></div>
+          <Row style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+            {tMes.saldo > 0 && <button onClick={async () => { const pend = movsCliente.filter((m) => enPeriodo(m, periodo) && esCargo(m) && !pagado(m)); if (!pend.length) return; if (!confirm(`¿Marcar como PAGADOS los ${pend.length} servicios pendientes de ${cliente.nombre} del ${etiquetaPeriodo(periodo)}?`)) return; for (const m of pend) await updateDoc(doc(db, "movimientos", m.id), { estado: "pagado" }); }} style={{ ...btnPrim, background: T.ok, color: "#fff" }}>💵 Pagar todo</button>}
+            <button onClick={() => setFactura(true)} style={btnPrim} disabled={grupos.length === 0 || !periodoValido(periodo)}>🧾 Generar factura</button></Row>
         </Row>
+        <div style={{ marginTop: 14 }}><SelectorPeriodo periodo={periodo} setPeriodo={setPeriodo} dia={dia} /></div>
       </Card>
       <Card style={{ marginTop: 16 }}>
         <Row between><H2>Mascotas de {cliente.nombre}</H2><button onClick={() => setFormMascota({ duenoId: cliente.id })} style={btnSmall}>+ Nueva mascota</button></Row>
@@ -896,7 +963,7 @@ function ClienteDetalle({ cliente, mascotas, servicios, movs, duenos, abrirMasco
       {editar && <FormDueno inicial={cliente} onClose={() => setEditar(false)} />}
       {formMascota && <FormMascota inicial={formMascota} duenos={duenos} onClose={() => setFormMascota(null)} />}
       {compartir && <CompartirCliente cliente={cliente} onClose={() => setCompartir(false)} />}
-      {factura && <Factura cliente={cliente} grupos={grupos} mes={mes} onClose={() => setFactura(false)} />}
+      {factura && <Factura cliente={cliente} grupos={grupos} periodo={periodo} onClose={() => setFactura(false)} />}
     </div>
   );
 }
@@ -978,23 +1045,24 @@ function FormMascota({ inicial, duenos, onClose }) {
 }
 
 /* ====================== DETALLE MASCOTA ====================== */
-function MascotaDetalle({ mascota, duenos, servicios, movs, salud, onBack }) {
+function MascotaDetalle({ mascota, cfg, duenos, servicios, movs, salud, onBack }) {
   const [editar, setEditar] = useState(false), [formServ, setFormServ] = useState(null), [formMov, setFormMov] = useState(null);
   const [formAbono, setFormAbono] = useState(null), [factura, setFactura] = useState(null), [zoom, setZoom] = useState(null);
-  const [formSalud, setFormSalud] = useState(null), [mes, setMes] = useState(mesActual());
+  const [formSalud, setFormSalud] = useState(null);
   const cliente = clienteDe(mascota, duenos);
+  const dia = diaCorteDe(cliente, cfg);
+  const [periodo, setPeriodo] = useState(() => cicloDe(hoy(), dia));
   const sus = servicios.filter((s) => s.mascotaId === mascota.id);
   const susMovs = movs.filter((m) => m.mascotaId === mascota.id).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
   const susSalud = salud.filter((s) => s.mascotaId === mascota.id).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
-  const movsMes = susMovs.filter((m) => mesDe(m.fecha) === mes);
+  const movsMes = susMovs.filter((m) => enPeriodo(m, periodo));
   const t = totales(movsMes);
   const pagarTodo = async () => {
     const pend = movsMes.filter((m) => esCargo(m) && !pagado(m));
     if (!pend.length) return alert("No hay servicios pendientes este periodo.");
-    if (!confirm(`¿Marcar como PAGADOS los ${pend.length} servicios pendientes de ${mascota.nombre} en ${nombreMes(mes)}? (Total ${money(pend.reduce((a, m) => a + Number(m.monto || 0), 0))})`)) return;
+    if (!confirm(`¿Marcar como PAGADOS los ${pend.length} servicios pendientes de ${mascota.nombre} del ${etiquetaPeriodo(periodo)}? (Total ${money(pend.reduce((a, m) => a + Number(m.monto || 0), 0))})`)) return;
     for (const m of pend) await updateDoc(doc(db, "movimientos", m.id), { estado: "pagado" });
   };
-  const mesesDisp = useMemo(() => { const s = new Set(susMovs.map((m) => mesDe(m.fecha)).filter(Boolean)); s.add(mesActual()); return [...s].sort().reverse(); }, [susMovs]);
   const borrar = async () => { if (!confirm(`¿Eliminar a ${mascota.nombre}?`)) return; for (const s of sus) await deleteDoc(doc(db, "servicios", s.id)); for (const m of susMovs) await deleteDoc(doc(db, "movimientos", m.id)); for (const s of susSalud) await deleteDoc(doc(db, "salud", s.id)); await deleteDoc(doc(db, "mascotas", mascota.id)); onBack(); };
   return (
     <div style={{ animation: "pop .35s ease" }}>
@@ -1002,21 +1070,22 @@ function MascotaDetalle({ mascota, duenos, servicios, movs, salud, onBack }) {
       <Card>
         <Row between style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
           <Row style={{ gap: 14 }}><Avatar mascota={mascota} big onClick={fotosDe(mascota)[0] ? () => setZoom(fotosDe(mascota)[0]) : null} /><div><div style={{ fontSize: 26, fontWeight: 800, color: T.cream, fontFamily: display }}>{mascota.nombre}</div><div style={{ color: T.muted, fontSize: 13.5 }}>{emojiMascota(mascota.tipo)} {mascota.raza || "—"} · {mascota.color || "—"} · {mascota.edad || "—"}</div><div style={{ color: T.rustSoft, fontSize: 13, marginTop: 2 }}>Cliente: {cliente.nombre}</div></div></Row>
-          <Row style={{ gap: 8 }}><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#4a2a22" }}>Eliminar</button></Row>
+          <Row style={{ gap: 8 }}><button onClick={() => setEditar(true)} style={btnGhost}>Editar</button><button onClick={borrar} style={{ ...btnGhost, color: T.danger, borderColor: "#e6c3b8" }}>Eliminar</button></Row>
         </Row>
         <Galeria titulo="Fotos" imgs={fotosDe(mascota)} onZoom={setZoom} />
         <Galeria titulo="Carnet de vacunas" imgs={carnetsDe(mascota)} onZoom={setZoom} />
       </Card>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginTop: 16 }}>
-        <Card style={{ padding: 16 }}><Row between><Label>Periodo</Label><select value={mes} onChange={(e) => setMes(e.target.value)} style={{ ...inp, width: "auto", padding: "5px 8px", fontSize: 12 }}>{mesesDisp.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}</select></Row><div style={{ fontSize: 26, fontWeight: 800, color: T.tan, marginTop: 8 }}>{money(t.facturado)}</div><div style={{ fontSize: 11.5, color: T.muted }}>facturado</div></Card>
+        <Card style={{ padding: 16 }}><Label>Periodo</Label><div style={{ fontSize: 12, color: T.muted }}>{etiquetaPeriodo(periodo)}</div><div style={{ fontSize: 26, fontWeight: 800, color: T.tan, marginTop: 8 }}>{money(t.facturado)}</div><div style={{ fontSize: 11.5, color: T.muted }}>facturado</div></Card>
         <Stat label="Cobrado" value={money(t.cobrado)} accent={T.ok} sub="pagos + abonos" />
         <Stat label={t.saldo >= 0 ? "Saldo pendiente" : "Saldo a favor"} value={money(Math.abs(t.saldo))} accent={t.saldo > 0 ? T.pend : T.ok} sub={t.saldo > 0 ? "por cobrar" : "al día"} />
       </div>
 
+      <Card style={{ marginTop: 16 }}><SelectorPeriodo periodo={periodo} setPeriodo={setPeriodo} dia={dia} /></Card>
       <Row style={{ gap: 10, marginTop: 16, flexWrap: "wrap" }}>
-        <button onClick={() => setFactura(mes)} style={btnPrim}>🧾 Generar factura del periodo</button>
-        {t.saldo > 0 && <button onClick={pagarTodo} style={{ ...btnPrim, background: `linear-gradient(180deg,#86d18e,${T.ok})`, color: "#0e2412" }}>💵 Pagar todo ({money(t.saldo)})</button>}
+        <button onClick={() => setFactura(periodo)} disabled={!periodoValido(periodo)} style={btnPrim}>🧾 Generar factura del periodo</button>
+        {t.saldo > 0 && <button onClick={pagarTodo} style={{ ...btnPrim, background: T.ok, color: "#fff" }}>💵 Pagar todo ({money(t.saldo)})</button>}
       </Row>
 
       <Card style={{ marginTop: 16 }}>
@@ -1036,7 +1105,7 @@ function MascotaDetalle({ mascota, duenos, servicios, movs, salud, onBack }) {
             <Row key={s.id} between style={{ padding: "10px 0", borderBottom: i < susSalud.length - 1 ? `1px solid ${T.line}` : "none" }}>
               <div><div style={{ fontSize: 14, fontWeight: 600 }}>{s.tipo === "vacuna" ? "💉" : s.tipo === "alergia" ? "⚠️" : s.tipo === "desparasitacion" ? "🪱" : "📝"} {s.titulo}</div>
                 <div style={{ fontSize: 11.5, color: T.muted }}>{s.fecha}{s.proxima ? ` · próxima: ${s.proxima}` : ""}{s.nota ? ` · ${s.nota}` : ""}</div></div>
-              <Row style={{ gap: 8 }}>{dias !== null && dias <= 30 && <span style={{ ...badge, background: dias < 0 ? "#3a1f1a" : T.pendBg, color: dias < 0 ? T.danger : T.pend, borderColor: dias < 0 ? T.danger : T.pend }}>{dias < 0 ? "vencida" : dias === 0 ? "hoy" : `${dias} d`}</span>}<button onClick={async () => { if (confirm("¿Eliminar este registro?")) await deleteDoc(doc(db, "salud", s.id)); }} style={xBtn}>✕</button></Row>
+              <Row style={{ gap: 8 }}>{dias !== null && dias <= 30 && <span style={{ ...badge, background: dias < 0 ? "#f8e1da" : T.pendBg, color: dias < 0 ? T.danger : T.pend, borderColor: dias < 0 ? T.danger : T.pend }}>{dias < 0 ? "vencida" : dias === 0 ? "hoy" : `${dias} d`}</span>}<button onClick={async () => { if (confirm("¿Eliminar este registro?")) await deleteDoc(doc(db, "salud", s.id)); }} style={xBtn}>✕</button></Row>
             </Row>
           );
         })}
@@ -1052,7 +1121,7 @@ function MascotaDetalle({ mascota, duenos, servicios, movs, salud, onBack }) {
       {formMov && <FormMovimiento mascota={mascota} servicios={servicios} onClose={() => setFormMov(null)} />}
       {formAbono && <FormAbono mascota={mascota} onClose={() => setFormAbono(null)} />}
       {formSalud && <FormSalud mascotaId={mascota.id} onClose={() => setFormSalud(null)} />}
-      {factura && <Factura cliente={cliente} grupos={[{ mascota, cargos: t.cargos, abonos: t.abonos }]} mes={factura} onClose={() => setFactura(null)} />}
+      {factura && <Factura cliente={cliente} grupos={[{ mascota, cargos: t.cargos, abonos: t.abonos }]} periodo={factura} onClose={() => setFactura(null)} />}
       {zoom && <Lightbox src={zoom} onClose={() => setZoom(null)} />}
     </div>
   );
@@ -1141,13 +1210,13 @@ function FormAbono({ mascota, onClose, todasMascotas }) {
       {todasMascotas && (<><Label>Mascota</Label><select value={mascotaId} onChange={(e) => setMascotaId(e.target.value)} style={inp}><option value="">Selecciona…</option>{todasMascotas.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select><div style={{ height: 12 }} /></>)}
       <Grid2><div><Label>Fecha</Label><input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} style={inp} /></div><div><Label>Monto</Label><input type="number" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0" style={inp} /></div></Grid2>
       <div style={{ height: 12 }} /><Label>Notas (opcional)</Label><input value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="ej. abono en efectivo" style={inp} />
-      <Row style={{ gap: 10, marginTop: 20 }}><button onClick={onClose} style={{ ...btnGhost, flex: 1 }}>Cancelar</button><button onClick={guardar} disabled={g} style={{ ...btnPrim, flex: 1, background: `linear-gradient(180deg,#86d18e,${T.ok})`, color: "#0e2412" }}>{g ? "Guardando…" : "Registrar abono"}</button></Row>
+      <Row style={{ gap: 10, marginTop: 20 }}><button onClick={onClose} style={{ ...btnGhost, flex: 1 }}>Cancelar</button><button onClick={guardar} disabled={g} style={{ ...btnPrim, flex: 1, background: T.ok, color: "#fff" }}>{g ? "Guardando…" : "Registrar abono"}</button></Row>
     </Modal>
   );
 }
 
 /* ====================== FACTURA ====================== */
-function Factura({ cliente, grupos, mes, onClose }) {
+function Factura({ cliente, grupos, periodo, onClose }) {
   const sum = (arr) => arr.reduce((a, m) => a + Number(m.monto || 0), 0);
   const facturado = grupos.reduce((a, g) => a + sum(g.cargos), 0);
   const cobrado = grupos.reduce((a, g) => a + sum(g.cargos.filter(pagado)) + sum(g.abonos), 0);
@@ -1168,7 +1237,7 @@ function Factura({ cliente, grupos, mes, onClose }) {
 
   const texto = () => {
     let t = `🐾 *ADOLF* — Estado de cuenta\n`;
-    t += `Hola ${cliente.nombre}, este es el resumen de *${nombreMes(mes)}*:\n`;
+    t += `Hola ${cliente.nombre}, este es el resumen del *${etiquetaPeriodo(periodo)}*:\n`;
     grupos.forEach((g) => {
       t += `\n${emojiMascota(g.mascota.tipo)} *${g.mascota.nombre}*\n`;
       const rs = resumir(g.cargos); const ab = sum(g.abonos);
@@ -1196,13 +1265,13 @@ function Factura({ cliente, grupos, mes, onClose }) {
       const fa = ab ? `<tr><td>Abonos / pagos</td><td class="r">—</td><td class="r">− ${money(ab)}</td></tr>` : "";
       return `<h2>${emojiMascota(g.mascota.tipo)} ${g.mascota.nombre}</h2><table><thead><tr><th>Servicio</th><th class="r">Cantidad</th><th class="r">Total</th></tr></thead><tbody>${fc || '<tr><td colspan="3" style="color:#999">Sin servicios</td></tr>'}${fa}</tbody></table>`;
     }).join("");
-    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Factura ${cliente.nombre}</title><style>*{box-sizing:border-box;font-family:Arial}body{margin:0;padding:32px;color:#1c1712}.wrap{max-width:660px;margin:0 auto}.head{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #d2772f;padding-bottom:14px}.brandwrap{display:flex;align-items:center;gap:12px}.brandwrap img{height:54px;width:54px;border-radius:11px;object-fit:cover}.brand{font-size:34px;font-weight:800;letter-spacing:3px}.brand small{display:block;font-size:11px;color:#d2772f;font-weight:700}.meta{text-align:right;font-size:12px;color:#555;line-height:1.6}.ig{text-align:center;color:#c837ab;font-size:12px;margin-top:6px}h2{font-size:15px;margin:20px 0 6px}.cli{font-size:14px;margin-top:14px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #eee}th{font-size:11px;text-transform:uppercase;color:#999}.r{text-align:right}.tot{margin-top:22px;margin-left:auto;width:300px;font-size:14px}.tot div{display:flex;justify-content:space-between;padding:6px 0}.tot .big{border-top:2px solid #1c1712;margin-top:6px;padding-top:10px;font-size:19px;font-weight:800}.pend{color:#c47d10}.fav{color:#2f8f3a}.pagos{margin-top:22px;padding:12px 14px;background:#faf3ea;border:1px solid #ecd9c2;border-radius:10px;font-size:13px;line-height:1.7}.pagos b.t{display:block;color:#d2772f;text-transform:uppercase;font-size:11px;letter-spacing:.5px;margin-bottom:4px}.foot{margin-top:24px;text-align:center;font-weight:800;letter-spacing:3px;font-size:18px}</style></head><body><div class="wrap"><div class="head"><div class="brandwrap"><img src="${logoCara}"/><div class="brand">ADOLF<small>${TAGLINE}</small></div></div><div class="meta"><b>Estado de cuenta</b><br>${nombreMes(mes)}<br>Emitido: ${hoy()}</div></div><div class="cli"><b>Cliente:</b> ${cliente.nombre}${cliente.telefono ? " · " + cliente.telefono : ""}</div>${secc}<div class="tot"><div><span>Total servicios</span><b>${money(facturado)}</b></div><div><span>Cobrado</span><b>− ${money(cobrado)}</b></div><div class="big ${saldo >= 0 ? "pend" : "fav"}"><span>Saldo ${saldo >= 0 ? "pendiente" : "a favor"}</span><span>${money(Math.abs(saldo))}</span></div></div><div class="pagos"><b class="t">Medios de pago</b>${PAGOS.map((p) => `${p.label}: <b>${p.valor}</b>`).join("<br>")}</div><div class="foot">ADOLF</div><div class="ig">Instagram · @${INSTAGRAM}</div></div><script>window.onload=function(){window.print()}<\/script></body></html>`;
+    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Factura ${cliente.nombre}</title><style>*{box-sizing:border-box;font-family:Arial}body{margin:0;padding:32px;color:#1c1712}.wrap{max-width:660px;margin:0 auto}.head{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #d2772f;padding-bottom:14px}.brandwrap{display:flex;align-items:center;gap:12px}.brandwrap img{height:54px;width:54px;border-radius:11px;object-fit:cover}.brand{font-size:34px;font-weight:800;letter-spacing:3px}.brand small{display:block;font-size:11px;color:#d2772f;font-weight:700}.meta{text-align:right;font-size:12px;color:#555;line-height:1.6}.ig{text-align:center;color:#c837ab;font-size:12px;margin-top:6px}h2{font-size:15px;margin:20px 0 6px}.cli{font-size:14px;margin-top:14px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #eee}th{font-size:11px;text-transform:uppercase;color:#999}.r{text-align:right}.tot{margin-top:22px;margin-left:auto;width:300px;font-size:14px}.tot div{display:flex;justify-content:space-between;padding:6px 0}.tot .big{border-top:2px solid #1c1712;margin-top:6px;padding-top:10px;font-size:19px;font-weight:800}.pend{color:#c47d10}.fav{color:#2f8f3a}.pagos{margin-top:22px;padding:12px 14px;background:#faf3ea;border:1px solid #ecd9c2;border-radius:10px;font-size:13px;line-height:1.7}.pagos b.t{display:block;color:#d2772f;text-transform:uppercase;font-size:11px;letter-spacing:.5px;margin-bottom:4px}.foot{margin-top:24px;text-align:center;font-weight:800;letter-spacing:3px;font-size:18px}</style></head><body><div class="wrap"><div class="head"><div class="brandwrap"><img src="${logoCara}"/><div class="brand">ADOLF<small>${TAGLINE}</small></div></div><div class="meta"><b>Estado de cuenta</b><br>${etiquetaPeriodo(periodo)}<br>Emitido: ${hoy()}</div></div><div class="cli"><b>Cliente:</b> ${cliente.nombre}${cliente.telefono ? " · " + cliente.telefono : ""}</div>${secc}<div class="tot"><div><span>Total servicios</span><b>${money(facturado)}</b></div><div><span>Cobrado</span><b>− ${money(cobrado)}</b></div><div class="big ${saldo >= 0 ? "pend" : "fav"}"><span>Saldo ${saldo >= 0 ? "pendiente" : "a favor"}</span><span>${money(Math.abs(saldo))}</span></div></div><div class="pagos"><b class="t">Medios de pago</b>${PAGOS.map((p) => `${p.label}: <b>${p.valor}</b>`).join("<br>")}</div><div class="foot">ADOLF</div><div class="ig">Instagram · @${INSTAGRAM}</div></div><script>window.onload=function(){window.print()}<\/script></body></html>`;
     const w = window.open("", "_blank"); if (!w) return alert("Permite las ventanas emergentes."); w.document.write(html); w.document.close();
   };
   return (
     <Modal title={grupos.length > 1 ? "Factura del cliente" : "Factura del periodo"} onClose={onClose}>
       <div className="seleccionable" style={{ background: "#fff", color: "#1c1712", borderRadius: 12, padding: 18, maxHeight: "52vh", overflowY: "auto" }}>
-        <Row between style={{ borderBottom: "3px solid #d2772f", paddingBottom: 10, alignItems: "center" }}><Row style={{ gap: 10 }}><img src={logoCara} alt="" style={{ height: 46, width: 46, borderRadius: 10, objectFit: "cover" }} /><div><div style={{ fontFamily: display, fontSize: 28, fontWeight: 800, letterSpacing: 2 }}>ADOLF</div><div style={{ fontSize: 10.5, color: "#d2772f", fontWeight: 700, marginTop: 2 }}>{TAGLINE}</div></div></Row><div style={{ textAlign: "right", fontSize: 11, color: "#666" }}><b>Estado de cuenta</b><br />{nombreMes(mes)}</div></Row>
+        <Row between style={{ borderBottom: "3px solid #d2772f", paddingBottom: 10, alignItems: "center" }}><Row style={{ gap: 10 }}><img src={logoCara} alt="" style={{ height: 46, width: 46, borderRadius: 10, objectFit: "cover" }} /><div><div style={{ fontFamily: display, fontSize: 28, fontWeight: 800, letterSpacing: 2 }}>ADOLF</div><div style={{ fontSize: 10.5, color: "#d2772f", fontWeight: 700, marginTop: 2 }}>{TAGLINE}</div></div></Row><div style={{ textAlign: "right", fontSize: 11, color: "#666" }}><b>Estado de cuenta</b><br />{etiquetaPeriodo(periodo)}</div></Row>
         <div style={{ fontSize: 13, marginTop: 12 }}><b>Cliente:</b> {cliente.nombre}{cliente.telefono ? " · " + cliente.telefono : ""}</div>
         {grupos.map((g) => { const rs = resumir(g.cargos); const ab = sum(g.abonos); return (
           <div key={g.mascota.id} style={{ marginTop: 14 }}><div style={{ fontSize: 14, fontWeight: 800 }}>{emojiMascota(g.mascota.tipo)} {g.mascota.nombre}</div>
@@ -1296,7 +1365,7 @@ function TablaMovs({ movs, mostrarMascota, nombreMascota, readOnly }) {
     <div style={{ marginTop: 6 }}>{movs.map((m, i) => { const ab = esAbono(m); const inf = ab ? null : servInfo(m.tipoServicio); return (
       <Row key={m.id} between style={{ padding: "11px 0", borderBottom: i < movs.length - 1 ? `1px solid ${T.line}` : "none", gap: 10, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0, flex: 1 }}><span style={{ fontSize: 19, width: 24, textAlign: "center" }}>{ab ? "💵" : inf.icon}</span><div style={{ minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600 }}>{ab ? "Abono" : `${inf.nombre}${m.modalidad === "mensual" ? " · Mensualidad" : (m.cantidad > 1 ? ` · ${m.cantidad} ${m.unidad || inf.unidad}` : "")}`}{mostrarMascota && <span style={{ color: T.rust }}> — {nombreMascota(m.mascotaId)}</span>}</div><div style={{ fontSize: 11.5, color: T.muted }}>{m.fecha}{m.notas ? ` · ${m.notas}` : ""}</div></div></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}><b style={{ fontVariantNumeric: "tabular-nums", fontSize: 14.5, color: ab ? T.ok : T.text }}>{ab ? "− " : ""}{money(m.monto)}</b>{ab ? <span style={{ ...badge, background: T.okBg, color: T.ok, borderColor: "#3a5a36" }}>Abono</span> : <button onClick={() => !readOnly && toggle(m)} style={{ ...badge, cursor: readOnly ? "default" : "pointer", ...(pagado(m) ? { background: T.okBg, color: T.ok, borderColor: "#3a5a36" } : { background: T.pendBg, color: T.pend, borderColor: "#4a3c18" }) }}>{pagado(m) ? "✓ Pagado" : "⏳ Pendiente"}</button>}{!readOnly && <button onClick={() => borrar(m)} style={xBtn}>✕</button>}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}><b style={{ fontVariantNumeric: "tabular-nums", fontSize: 14.5, color: ab ? T.ok : T.text }}>{ab ? "− " : ""}{money(m.monto)}</b>{ab ? <span style={{ ...badge, background: T.okBg, color: T.ok, borderColor: "#b7d6b4" }}>Abono</span> : <button onClick={() => !readOnly && toggle(m)} style={{ ...badge, cursor: readOnly ? "default" : "pointer", ...(pagado(m) ? { background: T.okBg, color: T.ok, borderColor: "#b7d6b4" } : { background: T.pendBg, color: T.pend, borderColor: "#4a3c18" }) }}>{pagado(m) ? "✓ Pagado" : "⏳ Pendiente"}</button>}{!readOnly && <button onClick={() => borrar(m)} style={xBtn}>✕</button>}</div>
       </Row>); })}</div>
   );
 }
@@ -1405,7 +1474,7 @@ function Cobros({ duenos, mascotas, movs, abrir }) {
                 <Row style={{ gap: 8, alignItems: "center" }}>
                   <b style={{ color: T.pend, fontSize: 16, fontVariantNumeric: "tabular-nums" }}>{money(c.saldo)}</b>
                   <button onClick={() => { navigator.clipboard?.writeText(msg(c)); }} style={{ ...btnGhost, padding: "6px 10px", fontSize: 12 }} title="Copiar mensaje">📋</button>
-                  <button onClick={() => pagarTodo(c)} style={{ ...btnGhost, padding: "7px 11px", fontSize: 12.5, color: T.ok, borderColor: "#3a5a36" }} title="Registrar que ya pagó">✓ Pagado</button>
+                  <button onClick={() => pagarTodo(c)} style={{ ...btnGhost, padding: "7px 11px", fontSize: 12.5, color: T.ok, borderColor: "#b7d6b4" }} title="Registrar que ya pagó">✓ Pagado</button>
                   <button onClick={() => window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg(c))}`, "_blank")} disabled={!tel} title={!tel ? "Sin teléfono" : ""} style={{ ...btnPrim, padding: "7px 12px", fontSize: 12.5, background: tel ? "linear-gradient(180deg,#3ed47e,#1faa5a)" : T.surface2, color: tel ? "#0e2412" : T.dim }}>💬 Cobrar</button>
                 </Row>
               </Row>
@@ -1418,7 +1487,8 @@ function Cobros({ duenos, mascotas, movs, abrir }) {
 /* ====================== VISTA CLIENTE ====================== */
 function VistaCliente({ duenoId }) {
   const { duenos, mascotas, servicios, movs, salud, citas, bloqueos } = useDatos();
-  const [mes, setMes] = useState(mesActual()), [factura, setFactura] = useState(false), [zoom, setZoom] = useState(null), [cargando, setCargando] = useState(true);
+  const cfg = useConfig();
+  const [mes, setMes] = useState(""), [factura, setFactura] = useState(false), [zoom, setZoom] = useState(null), [cargando, setCargando] = useState(true);
   const [solicitar, setSolicitar] = useState(false);
   useEffect(() => { const t = setTimeout(() => setCargando(false), 1500); return () => clearTimeout(t); }, []);
 
@@ -1450,14 +1520,16 @@ function VistaCliente({ duenoId }) {
   if (!cliente && cargando) return <Centro><div style={{ color: T.muted }}>Cargando…</div></Centro>;
   if (!cliente) return <Centro><img src={logo} alt="" style={{ height: 70 }} /><p style={{ color: T.muted, marginTop: 16 }}>Enlace no válido.</p></Centro>;
   const movsCliente = movs.filter((m) => sus.find((x) => x.id === m.mascotaId));
-  const mesesDisp = (() => { const s = new Set(movsCliente.map((m) => mesDe(m.fecha)).filter(Boolean)); s.add(mesActual()); return [...s].sort().reverse(); })();
-  const grupos = sus.map((m) => { const mm = movs.filter((x) => x.mascotaId === m.id && mesDe(x.fecha) === mes); return { mascota: m, cargos: mm.filter(esCargo), abonos: mm.filter(esAbono) }; }).filter((g) => g.cargos.length || g.abonos.length);
+  const dia = diaCorteDe(cliente, cfg);
+  const ciclos = (() => { const s = new Set(movsCliente.map((m) => m.fecha && cicloDe(m.fecha, dia).desde).filter(Boolean)); s.add(cicloDe(hoy(), dia).desde); return [...s].sort().reverse(); })();
+  const periodo = cicloDe(mes || cicloDe(hoy(), dia).desde, dia);
+  const grupos = sus.map((m) => { const mm = movs.filter((x) => x.mascotaId === m.id && enPeriodo(x, periodo)); return { mascota: m, cargos: mm.filter(esCargo), abonos: mm.filter(esAbono) }; }).filter((g) => g.cargos.length || g.abonos.length);
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.text }}>
       <header style={{ background: "linear-gradient(180deg, rgba(46,38,29,.96), rgba(36,29,22,.92))", borderBottom: `1px solid ${T.line}` }}><div className="adolf-header" style={{ maxWidth: 760, margin: "0 auto", padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><img src={logoCara} alt="" style={{ height: 42, width: 42, borderRadius: 11, objectFit: "cover", border: `1px solid ${T.line2}` }} /><div><div style={{ fontFamily: display, fontSize: 28, fontWeight: 700, letterSpacing: 3, color: T.cream, lineHeight: .9 }}>ADOLF</div><div style={{ fontSize: 10, color: T.rust, fontWeight: 600 }}>{TAGLINE}</div></div><div style={{ marginLeft: "auto" }}><Campana notis={noti.notis} noLeidas={noti.noLeidas} marcarLeidas={noti.marcarLeidas} /></div></div></header>
       <main className="adolf-main" style={{ maxWidth: 760, margin: "0 auto", padding: "22px 18px 80px" }}>
         <BannerInstalar />
-        <Row between style={{ flexWrap: "wrap", gap: 10 }}><div><div style={{ fontSize: 14, color: T.muted }}>Hola,</div><H1>{cliente.nombre}</H1></div><Row style={{ gap: 8, flexWrap: "wrap" }}><button onClick={() => setSolicitar(true)} style={btnGhost} disabled={sus.length === 0}>📅 Solicitar cita</button><select value={mes} onChange={(e) => setMes(e.target.value)} style={{ ...inp, width: "auto" }}>{mesesDisp.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}</select><button onClick={() => setFactura(true)} style={btnPrim} disabled={grupos.length === 0}>🧾 Ver factura del mes</button></Row></Row>
+        <Row between style={{ flexWrap: "wrap", gap: 10 }}><div><div style={{ fontSize: 14, color: T.muted }}>Hola,</div><H1>{cliente.nombre}</H1></div><Row style={{ gap: 8, flexWrap: "wrap" }}><button onClick={() => setSolicitar(true)} style={btnGhost} disabled={sus.length === 0}>📅 Solicitar cita</button><select value={periodo.desde} onChange={(e) => setMes(e.target.value)} style={{ ...inp, width: "auto" }}>{ciclos.map((c) => <option key={c} value={c}>{etiquetaPeriodo(cicloDe(c, dia))}</option>)}</select><button onClick={() => setFactura(true)} style={btnPrim} disabled={grupos.length === 0}>🧾 Ver factura del periodo</button></Row></Row>
         <p style={{ color: T.muted, fontSize: 13, marginTop: 6 }}>Información de tus mascotas y servicios prestados. Solo consulta.</p>
 
         {(() => {
@@ -1482,7 +1554,7 @@ function VistaCliente({ duenoId }) {
         })()}
 
         {sus.length === 0 ? <Card style={{ marginTop: 18, textAlign: "center", padding: 36 }}><div style={{ fontSize: 34 }}>🐾</div><p style={{ color: T.muted, marginTop: 8 }}>Aún no hay mascotas registradas.</p></Card>
-          : sus.map((m) => { const mm = movs.filter((x) => x.mascotaId === m.id && mesDe(x.fecha) === mes); const t = totales(mm); const tarifas = servicios.filter((s) => s.mascotaId === m.id); const vac = salud.filter((s) => s.mascotaId === m.id && s.proxima); return (
+          : sus.map((m) => { const mm = movs.filter((x) => x.mascotaId === m.id && enPeriodo(x, periodo)); const t = totales(mm); const tarifas = servicios.filter((s) => s.mascotaId === m.id); const vac = salud.filter((s) => s.mascotaId === m.id && s.proxima); return (
             <Card key={m.id} style={{ marginTop: 16 }}>
               <Row style={{ gap: 12 }}><Avatar mascota={m} big onClick={fotosDe(m)[0] ? () => setZoom(fotosDe(m)[0]) : null} /><div><div style={{ fontSize: 19, fontWeight: 700, color: T.cream }}>{m.nombre}</div><div style={{ fontSize: 12.5, color: T.muted }}>{emojiMascota(m.tipo)} {m.raza || "—"} · {m.color || "—"} · {m.edad || "—"}</div></div></Row>
               <Galeria titulo="Fotos" imgs={fotosDe(m)} onZoom={setZoom} h={66} />
@@ -1490,14 +1562,14 @@ function VistaCliente({ duenoId }) {
               {vac.length > 0 && <div style={{ marginTop: 10, fontSize: 12, color: T.muted }}>Próximas: {vac.map((v) => `${v.titulo} (${v.proxima})`).join(" · ")}</div>}
               {tarifas.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>{tarifas.map((s) => { const i = servInfo(s.tipo); return <Pill key={s.id}>{i.icon} {i.nombre}: {money(s.valor)}{s.modalidad === "mensual" ? "/mes" : "/" + (s.unidad || i.unidad)}</Pill>; })}</div>}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8, marginTop: 12 }}><MiniStat label="Facturado" value={money(t.facturado)} color={T.tan} /><MiniStat label="Cobrado" value={money(t.cobrado)} color={T.ok} /><MiniStat label={t.saldo >= 0 ? "Pendiente" : "A favor"} value={money(Math.abs(t.saldo))} color={t.saldo > 0 ? T.pend : T.ok} /></div>
-              <div style={{ marginTop: 12 }}>{mm.length === 0 ? <Empty texto="Sin servicios este mes." /> : <AcordeonMovs movs={mm} readOnly />}</div>
+              <div style={{ marginTop: 12 }}>{mm.length === 0 ? <Empty texto="Sin servicios este periodo." /> : <AcordeonMovs movs={mm} readOnly />}</div>
             </Card>); })}
         <div style={{ textAlign: "center", marginTop: 30 }}>
-          <img src={logoCuerpo} alt="ADOLF" style={{ width: "100%", maxWidth: 220, borderRadius: 16, border: `1px solid ${T.line2}`, boxShadow: "0 10px 30px rgba(0,0,0,.4)" }} />
+          <img src={logoCuerpo} alt="ADOLF" style={{ width: "100%", maxWidth: 220, borderRadius: 12, border: `1px solid ${T.line2}` }} />
           <div style={{ marginTop: 12 }}><Instagram /></div>
         </div>
       </main>
-      {factura && <Factura cliente={cliente} grupos={grupos} mes={mes} onClose={() => setFactura(false)} />}
+      {factura && <Factura cliente={cliente} grupos={grupos} periodo={periodo} onClose={() => setFactura(false)} />}
       {zoom && <Lightbox src={zoom} onClose={() => setZoom(null)} />}
       {solicitar && <FormSolicitudCita mascotas={sus} citas={citas} bloqueos={bloqueos} onClose={() => setSolicitar(false)} />}
       {noti.toast && <Toast noti={noti.toast} onClose={noti.cerrarToast} />}
@@ -1588,12 +1660,13 @@ function Info({ label, value, link }) {
   return (<div style={{ background: T.surface2, border: `1px solid ${T.line}`, borderRadius: 11, padding: "10px 12px" }}><div style={{ fontSize: 10.5, color: T.dim, textTransform: "uppercase", letterSpacing: .6 }}>{label}</div>{link ? <a className="seleccionable" href={link} style={{ color: T.rustSoft, fontWeight: 600, fontSize: 13.5, textDecoration: "none" }}>{value || "—"}</a> : <div className="seleccionable" style={{ color: T.text, fontWeight: 600, fontSize: 13.5 }}>{value || "—"}</div>}</div>);
 }
 function Modal({ title, children, onClose }) {
-  return (<div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(12,9,6,.72)", backdropFilter: "blur(3px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 16px", zIndex: 50, overflowY: "auto" }}><div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, border: `1px solid ${T.line2}`, borderRadius: 18, padding: 22, animation: "pop .25s ease", boxShadow: "0 20px 60px rgba(0,0,0,.45)" }}><Row between style={{ marginBottom: 16 }}><h3 style={{ fontFamily: display, fontSize: 23, fontWeight: 700, color: T.cream, letterSpacing: .5 }}>{title}</h3><button onClick={onClose} style={xBtn}>✕</button></Row>{children}</div></div>);
+  return (<div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(36,29,22,.55)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 16px", zIndex: 50, overflowY: "auto" }}><div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, border: `1px solid ${T.line2}`, borderRadius: 18, padding: 22, animation: "pop .25s ease", boxShadow: "0 20px 60px rgba(0,0,0,.45)" }}><Row between style={{ marginBottom: 16 }}><h3 style={{ fontFamily: display, fontSize: 23, fontWeight: 700, color: T.cream, letterSpacing: .5 }}>{title}</h3><button onClick={onClose} style={xBtn}>✕</button></Row>{children}</div></div>);
 }
 function Campo({ label, value, onChange, ph }) { return <div><Label>{label}</Label><input value={value} onChange={onChange} placeholder={ph} style={inp} /></div>; }
 const Label = ({ children }) => <div style={{ fontSize: 11.5, color: T.muted, fontWeight: 600, marginBottom: 5, letterSpacing: .3 }}>{children}</div>;
-const H1 = ({ children }) => <h1 style={{ fontFamily: display, fontSize: 30, fontWeight: 700, color: T.cream, letterSpacing: .5 }}>{children}</h1>;
-const H2 = ({ children }) => <h2 style={{ fontSize: 15, fontWeight: 700, color: T.cream }}>{children}</h2>;
+const Regla = () => <div style={{ width: 34, height: 3, background: T.rust, borderRadius: 2, marginTop: 6 }} />;
+const H1 = ({ children }) => <div><h1 style={{ fontFamily: display, fontSize: 30, fontWeight: 700, color: T.cream, letterSpacing: .5, margin: 0 }}>{children}</h1><Regla /></div>;
+const H2 = ({ children }) => <h2 style={{ fontSize: 15, fontWeight: 700, color: T.cream, margin: 0, paddingBottom: 4, borderBottom: `2px solid ${T.rust}`, display: "inline-block" }}>{children}</h2>;
 const Card = ({ children, style }) => <div style={{ ...cardBase, ...style }}>{children}</div>;
 const Empty = ({ texto }) => <p style={{ color: T.dim, fontSize: 13, padding: "18px 0", textAlign: "center" }}>{texto}</p>;
 const Pill = ({ children }) => <span style={{ fontSize: 11.5, color: T.muted, background: T.surface2, border: `1px solid ${T.line}`, borderRadius: 8, padding: "3px 9px" }}>{children}</span>;
@@ -1624,13 +1697,14 @@ function Instagram({ compact }) {
 }
 
 /* ====================== ESTILOS ====================== */
-const cardBase = { background: T.card, border: `1px solid ${T.line}`, borderRadius: 16, padding: 18, boxShadow: T.shadow };
-const inp = { width: "100%", background: T.surface2, border: `1px solid ${T.line2}`, borderRadius: 10, padding: "10px 12px", color: T.text, fontSize: 14 };
-const btnPrim = { background: `linear-gradient(180deg,${T.rustSoft},${T.rust})`, color: "#241405", border: "none", borderRadius: 11, padding: "10px 16px", fontWeight: 700, fontSize: 13.5, cursor: "pointer", boxShadow: "0 2px 8px rgba(210,119,47,.25)" };
-const btnGhost = { background: "transparent", color: T.text, border: `1px solid ${T.line2}`, borderRadius: 11, padding: "9px 14px", fontWeight: 600, fontSize: 13, cursor: "pointer" };
+const cardBase = { background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, padding: 18, boxShadow: T.shadow };
+const inp = { width: "100%", background: T.surface2, border: `1px solid ${T.line2}`, borderRadius: 8, padding: "10px 12px", color: T.text, fontSize: 14 };
+const btnPrim = { background: T.rust, color: "#241405", border: "none", borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: 13.5, cursor: "pointer" };
+const btnOnDark = { background: "transparent", color: T.brandText, border: "1px solid rgba(255,255,255,.22)", borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: "pointer" };
+const btnGhost = { background: "transparent", color: T.text, border: `1px solid ${T.line2}`, borderRadius: 8, padding: "9px 14px", fontWeight: 600, fontSize: 13, cursor: "pointer" };
 const btnSmall = { ...btnPrim, padding: "7px 12px", fontSize: 12.5 };
-const chip = { background: T.surface2, color: T.muted, border: `1px solid ${T.line2}`, borderRadius: 10, padding: "9px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
-const chipOn = { background: "#4a2f17", borderColor: T.rust, color: T.rustSoft };
-const tab = (on) => ({ background: on ? T.rust : "transparent", color: on ? "#241405" : T.muted, border: "none", borderRadius: 9, padding: "7px 13px", fontSize: 13, fontWeight: 700, cursor: "pointer" });
+const chip = { background: T.surface2, color: T.muted, border: `1px solid ${T.line2}`, borderRadius: 8, padding: "9px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
+const chipOn = { background: "#fbe6d0", borderColor: T.rust, color: T.rustSoft };
+const tab = (on) => ({ background: on ? T.rust : "transparent", color: on ? "#241405" : T.brandMuted, border: "none", borderRadius: 8, padding: "7px 13px", fontSize: 13, fontWeight: 700, cursor: "pointer" });
 const badge = { fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "3px 10px", border: "1px solid" };
 const xBtn = { background: "transparent", border: "none", color: T.dim, fontSize: 15, cursor: "pointer", padding: 4, lineHeight: 1 };
