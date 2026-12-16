@@ -6,6 +6,7 @@ import {
 import logo from "./assets/logo.svg";
 import logoCara from "./assets/logo-cara.jpg";
 import logoCuerpo from "./assets/logo-cuerpo.jpg";
+import Facturacion from "./Facturacion.jsx";
 
 /* ====================== TEMA ====================== */
 const T = {
@@ -464,7 +465,7 @@ function Panel({ onLogout }) {
           <img src={logoCara} alt="" style={{ height: 40, width: 40, borderRadius: 11, objectFit: "cover", cursor: "pointer", border: `1px solid ${T.line2}` }} onClick={() => reset("resumen")} />
           <div style={{ cursor: "pointer" }} onClick={() => reset("resumen")}><div style={{ fontFamily: display, fontSize: 27, fontWeight: 700, letterSpacing: 3, color: T.cream, lineHeight: .9 }}>ADOLF</div><div style={{ fontSize: 9.5, color: T.rust, letterSpacing: 2.5, textTransform: "uppercase" }}>Gestión de servicios</div></div>
           <nav style={{ marginLeft: "auto", display: "flex", gap: 4, background: T.surface, borderRadius: 12, padding: 4, border: `1px solid ${T.line}`, flexWrap: "wrap" }}>
-            {[["resumen","Resumen"],["clientes","Clientes"],["bienvenida","Bienvenida"],["agenda", citasHoy ? `Agenda (${citasHoy})` : "Agenda"],["servicios","Servicios"],["cobros", clientesPorCobrar ? `Por cobrar (${clientesPorCobrar})` : "Por cobrar"]].map(([k, l]) => (
+            {[["resumen","Resumen"],["clientes","Clientes"],["bienvenida","Bienvenida"],["agenda", citasHoy ? `Agenda (${citasHoy})` : "Agenda"],["servicios","Servicios"],["facturacion","Facturación"],["cobros", clientesPorCobrar ? `Por cobrar (${clientesPorCobrar})` : "Por cobrar"]].map(([k, l]) => (
               <button key={k} onClick={() => reset(k)} style={tab(vista === k && !clienteSel && !mascotaSel)}>{l}</button>
             ))}
           </nav>
@@ -482,6 +483,7 @@ function Panel({ onLogout }) {
           : vista === "bienvenida" ? <Bienvenida duenos={duenos} mascotas={mascotas} />
           : vista === "agenda" ? <Agenda mascotas={mascotas} servicios={servicios} citas={citas} movs={movs} bloqueos={bloqueos} />
           : vista === "cobros" ? <Cobros duenos={duenos} mascotas={mascotas} movs={movs} abrir={(id) => setClienteSel(id)} />
+          : vista === "facturacion" ? <Facturacion ui={UI_FACT} duenos={duenos} mascotas={mascotas} servicios={servicios} movs={movs} />
           : <Servicios mascotas={mascotas} servicios={servicios} movs={movs} />}
       </main>
       {noti.toast && <Toast noti={noti.toast} onClose={noti.cerrarToast} onIr={irANoti} />}
@@ -1780,3 +1782,6 @@ const chipOn = { background: "#4a2f17", borderColor: T.rust, color: T.rustSoft }
 const tab = (on) => ({ background: on ? T.rust : "transparent", color: on ? "#241405" : T.muted, border: "none", borderRadius: 9, padding: "7px 13px", fontSize: 13, fontWeight: 700, cursor: "pointer" });
 const badge = { fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "3px 10px", border: "1px solid" };
 const xBtn = { background: "transparent", border: "none", color: T.dim, fontSize: 15, cursor: "pointer", padding: 4, lineHeight: 1 };
+
+// Piezas de diseño que usa el módulo de facturación (se pasan por props para no importar App en círculo)
+const UI_FACT = { T, display, money, hoy, waTel, nombreMes, servInfo, PAGOS, TAGLINE, INSTAGRAM, logoCara, Modal, Label, Card, Empty, Row, Grid2, Pill, H1, MiniStat, inp, btnPrim, btnGhost, chip, chipOn };

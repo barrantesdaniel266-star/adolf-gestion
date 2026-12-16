@@ -9,6 +9,8 @@ service cloud.firestore {
     match /citas/{id}       { allow read, write: if true; }
     match /salud/{id}       { allow read, write: if true; }
     match /bloqueos/{id}    { allow read, write: if true; }
+    // Facturas emitidas (se anulan, no se borran)
+    match /facturas/{id}    { allow read, write: if true; }
     // Día de corte de facturación (config/facturacion)
     match /config/{id}      { allow read, write: if true; }
   }
