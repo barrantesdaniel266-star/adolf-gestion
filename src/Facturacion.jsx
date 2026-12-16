@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { db } from "./firebase";
-import { collection, doc, runTransaction, updateDoc, onSnapshot } from "firebase/firestore";
+import { collection, doc, runTransaction, updateDoc, onSnapshot, writeBatch } from "firebase/firestore";
 import { useEffect } from "react";
 
 /* Módulo de facturación: factura numerada (F-0001), con o sin IVA 19 %, con medio de pago.
@@ -19,22 +19,29 @@ export function calcular(items, conIva, incluido) {
 }
 const pad = (n) => "F-" + String(n).padStart(4, "0");
 
-// Número consecutivo atómico: config/facturas.n sube de 1 en 1 y crea la factura en la misma transacción.
-async function crearFactura(data) {
+// Una sola transacción: toma el consecutivo (config/facturas.n), verifica que ningún servicio ya esté facturado,
+// crea la factura y marca cada servicio con su número. Si alguien lo facturó en otro equipo, se cancela todo.
+async function crearFactura(data, movIds, pagada, medio) {
   const cRef = doc(db, "config", "facturas"), fRef = doc(collection(db, "facturas"));
   return runTransaction(db, async (tx) => {
     const s = await tx.get(cRef);
-    const n = (s.exists() ? Number(s.data().n) || 0 : 0) + 1;
+    const movs = await Promise.all(movIds.map((id) => tx.get(doc(db, "movimientos", id))));
+    const ya = movs.find((m) => m.exists() && m.data().facturaId);
+    if (ya) throw new Error("Un servicio ya fue facturado (" + ya.data().facturaNumero + "). Cierra y vuelve a abrir.");
+    const n = (s.exists() ? Number(s.data().n) || 0 : 0) + 1, numero = pad(n);
     tx.set(cRef, { n }, { merge: true });
-    tx.set(fRef, { ...data, n, numero: pad(n), createdAt: Date.now() });
-    return pad(n);
+    tx.set(fRef, { ...data, n, numero, createdAt: Date.now() });
+    movIds.forEach((id) => tx.update(doc(db, "movimientos", id), { facturaId: fRef.id, facturaNumero: numero, ...(pagada ? { estado: "pagado", medioPago: medio } : {}) }));
+    return numero;
   });
 }
+// Servicios cobrados (cargos) que aún no tienen factura
+export const porFacturar = (movs) => movs.filter((m) => m.kind !== "abono" && !m.facturaId);
 
 export default function Facturacion({ ui, duenos, mascotas, servicios, movs }) {
   const { T, money, hoy, H1, Card, Empty, Row, Pill, btnPrim, btnGhost, chip, chipOn } = ui;
   const [facturas, setFacturas] = useState([]);
-  const [form, setForm] = useState(false), [ver, setVer] = useState(null);
+  const [form, setForm] = useState(null), [ver, setVer] = useState(null);   // form: null | { duenoId }
   const [mes, setMes] = useState(hoy().slice(0, 7));
   useEffect(() => onSnapshot(collection(db, "facturas"), (s) => setFacturas(s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.n - a.n))), []);
 
@@ -42,6 +49,16 @@ export default function Facturacion({ ui, duenos, mascotas, servicios, movs }) {
   const validas = delMes.filter((f) => f.estado !== "anulada");
   const suma = (k) => validas.reduce((a, f) => a + Number(f[k] || 0), 0);
   const meses = useMemo(() => { const s = new Set(facturas.map((f) => (f.fecha || "").slice(0, 7)).filter(Boolean)); s.add(hoy().slice(0, 7)); return [...s].sort().reverse(); }, [facturas]);
+  // Clientes con servicios sin facturar, agrupados (flujo: cita completada → servicio → factura)
+  const pendFact = useMemo(() => {
+    const mapa = {};
+    porFacturar(movs).forEach((m) => {
+      const masc = mascotas.find((x) => x.id === m.mascotaId); if (!masc) return;
+      const k = masc.duenoId || "_"; (mapa[k] = mapa[k] || { duenoId: masc.duenoId || "", nombre: (duenos.find((d) => d.id === masc.duenoId) || {}).nombre || masc.dueno || "Sin cliente", n: 0, total: 0 });
+      mapa[k].n += 1; mapa[k].total += Number(m.monto || 0);
+    });
+    return Object.values(mapa).sort((a, b) => b.total - a.total);
+  }, [movs, mascotas, duenos]);
   const color = (e) => e === "pagada" ? T.ok : e === "anulada" ? T.danger : T.pend;
 
   return (
@@ -50,7 +67,7 @@ export default function Facturacion({ ui, duenos, mascotas, servicios, movs }) {
         <H1>Facturación</H1>
         <Row style={{ gap: 8 }}>
           <select value={mes} onChange={(e) => setMes(e.target.value)} style={{ ...ui.inp, width: "auto" }}>{meses.map((m) => <option key={m} value={m}>{ui.nombreMes(m)}</option>)}</select>
-          <button onClick={() => setForm(true)} style={btnPrim}>+ Nueva factura</button>
+          <button onClick={() => setForm({})} style={btnPrim}>+ Nueva factura</button>
         </Row>
       </Row>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginBottom: 16 }}>
@@ -59,6 +76,18 @@ export default function Facturacion({ ui, duenos, mascotas, servicios, movs }) {
         <ui.MiniStat label="Total facturado" value={money(suma("total"))} color={T.tan} />
         <ui.MiniStat label="Pendiente de pago" value={money(validas.filter((f) => f.estado === "pendiente").reduce((a, f) => a + f.total, 0))} color={T.pend} />
       </div>
+      {pendFact.length > 0 && (
+        <Card style={{ marginBottom: 14, borderColor: T.rust }}>
+          <b style={{ color: T.cream, fontSize: 15 }}>🧾 Por facturar</b>
+          <div style={{ fontSize: 12, color: T.dim, margin: "2px 0 6px" }}>Servicios ya realizados que todavía no tienen factura.</div>
+          {pendFact.map((c) => (
+            <Row key={c.duenoId || c.nombre} between style={{ padding: "8px 0", borderBottom: `1px solid ${T.line}`, gap: 8 }}>
+              <span>{c.nombre} <span style={{ color: T.dim, fontSize: 12 }}>· {c.n} servicio{c.n !== 1 ? "s" : ""}</span></span>
+              <Row style={{ gap: 10 }}><b>{money(c.total)}</b><button onClick={() => setForm({ duenoId: c.duenoId })} style={{ ...btnPrim, padding: "6px 12px", fontSize: 12.5 }}>Facturar</button></Row>
+            </Row>
+          ))}
+        </Card>
+      )}
       <Card>
         {delMes.length === 0 ? <Empty texto="Sin facturas en este mes." /> : delMes.map((f) => (
           <Row key={f.id} between onClick={() => setVer(f)} style={{ padding: "11px 0", borderBottom: `1px solid ${T.line}`, cursor: "pointer", gap: 10, opacity: f.estado === "anulada" ? .5 : 1 }}>
@@ -67,35 +96,38 @@ export default function Facturacion({ ui, duenos, mascotas, servicios, movs }) {
           </Row>
         ))}
       </Card>
-      {form && <FormFactura ui={ui} duenos={duenos} mascotas={mascotas} servicios={servicios} movs={movs} onClose={() => setForm(false)} onCreada={(f) => { setForm(false); }} />}
+      {form && <FormFactura ui={ui} inicial={form} duenos={duenos} mascotas={mascotas} movs={movs} onClose={() => setForm(null)} />}
       {ver && <VerFactura ui={ui} f={facturas.find((x) => x.id === ver.id) || ver} duenos={duenos} onClose={() => setVer(null)} />}
     </div>
   );
 }
 
-function FormFactura({ ui, duenos, mascotas, movs, onClose }) {
+function FormFactura({ ui, inicial, duenos, mascotas, movs, onClose }) {
   const { T, money, hoy, Modal, Label, Row, Grid2, inp, btnPrim, btnGhost, chip, chipOn, servInfo } = ui;
-  const [duenoId, setDuenoId] = useState(""), [nombre, setNombre] = useState(""), [doc_, setDoc] = useState("");
+  const [duenoId, setDuenoId] = useState(inicial?.duenoId || ""), [nombre, setNombre] = useState(""), [doc_, setDoc] = useState("");
   const [fecha, setFecha] = useState(hoy());
-  const [items, setItems] = useState([{ desc: "", cant: 1, valor: "" }]);
+  const [items, setItems] = useState([]);   // conceptos extra escritos a mano
   const [conIva, setConIva] = useState(true), [incluido, setIncluido] = useState(false);
   const [medio, setMedio] = useState("Transferencia Bancolombia"), [estado, setEstado] = useState("pagada");
   const [notas, setNotas] = useState(""), [g, setG] = useState(false);
-  const [movIds, setMovIds] = useState([]);
 
   const dueno = duenos.find((d) => d.id === duenoId);
+  // Servicios del cliente sin factura: es la base de la factura
   const pendientes = useMemo(() => {
     if (!dueno) return [];
     const ids = mascotas.filter((m) => m.duenoId === dueno.id).map((m) => m.id);
-    return movs.filter((m) => m.kind !== "abono" && m.estado !== "pagado" && ids.includes(m.mascotaId));
+    return porFacturar(movs).filter((m) => ids.includes(m.mascotaId)).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
   }, [dueno, mascotas, movs]);
-  const traer = () => {
-    const nuevos = pendientes.map((m) => ({ desc: `${servInfo(m.tipoServicio).nombre} (${(mascotas.find((x) => x.id === m.mascotaId) || {}).nombre || ""}) ${m.fecha}`, cant: 1, valor: String(m.monto) }));
-    setItems(nuevos.length ? nuevos : items); setMovIds(pendientes.map((m) => m.id));
-  };
+  const [sel, setSel] = useState(() => new Set());
+  useEffect(() => { setSel(new Set(pendientes.map((m) => m.id))); }, [pendientes.length, duenoId]);
+  const alternar = (id) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const descDe = (m) => `${servInfo(m.tipoServicio).nombre} · ${(mascotas.find((x) => x.id === m.mascotaId) || {}).nombre || ""} · ${m.fecha}${m.modalidad !== "mensual" && Number(m.cantidad) > 1 ? ` (x${m.cantidad})` : ""}`;
+  const delServicios = pendientes.filter((m) => sel.has(m.id)).map((m) => ({ desc: descDe(m), cant: 1, valor: Number(m.monto) || 0, movId: m.id }));
+  const todos = [...delServicios, ...items];
+  
   const setItem = (i, k, v) => setItems((p) => p.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
-  const t = calcular(items, conIva, incluido);
-  const validos = items.filter((i) => i.desc.trim() && Number(i.valor) > 0 && Number(i.cant) > 0);
+  const t = calcular(todos, conIva, incluido);
+  const validos = todos.filter((i) => i.desc.trim() && Number(i.valor) > 0 && Number(i.cant) > 0);
 
   const guardar = async () => {
     const cli = dueno ? dueno.nombre : nombre.trim();
@@ -103,13 +135,12 @@ function FormFactura({ ui, duenos, mascotas, movs, onClose }) {
     if (!validos.length) return alert("Agrega al menos un concepto con valor.");
     setG(true);
     try {
+      const movIds = validos.filter((i) => i.movId).map((i) => i.movId);
       const numero = await crearFactura({
         fecha, duenoId: duenoId || "", clienteNombre: cli, clienteTelefono: dueno ? dueno.telefono || "" : "", clienteDoc: doc_.trim(),
-        items: validos.map((i) => ({ desc: i.desc.trim(), cant: Number(i.cant), valor: Number(i.valor) })),
+        items: validos.map((i) => ({ desc: i.desc.trim(), cant: Number(i.cant), valor: Number(i.valor), ...(i.movId ? { movId: i.movId } : {}) })),
         conIva, ivaIncluido: conIva && incluido, ivaPct: conIva ? IVA_PCT : 0, ...t, medioPago: medio, estado, notas: notas.trim(), movIds,
-      });
-      // Si la factura queda pagada, los servicios traídos pasan a «pagado» en el estado de cuenta del cliente.
-      if (estado === "pagada") await Promise.all(movIds.map((id) => updateDoc(doc(db, "movimientos", id), { estado: "pagado", medioPago: medio }).catch(() => {})));
+      }, movIds, estado === "pagada", medio);
       alert("Factura " + numero + " creada."); onClose();
     } catch (e) { alert("Error: " + e.message); setG(false); }
   };
@@ -117,22 +148,35 @@ function FormFactura({ ui, duenos, mascotas, movs, onClose }) {
   return (
     <Modal title="Nueva factura" onClose={onClose}>
       <Label>Cliente</Label>
-      <select value={duenoId} onChange={(e) => { setDuenoId(e.target.value); setMovIds([]); }} style={inp}><option value="">Otro (escribir nombre)…</option>{duenos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select>
+      <select value={duenoId} onChange={(e) => setDuenoId(e.target.value)} style={inp}><option value="">Otro (escribir nombre)…</option>{duenos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select>
       {!dueno && <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre o razón social" style={{ ...inp, marginTop: 8 }} />}
       <div style={{ height: 10 }} />
       <Grid2><div><Label>Fecha</Label><input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} style={inp} /></div><div><Label>CC / NIT (opcional)</Label><input value={doc_} onChange={(e) => setDoc(e.target.value)} style={inp} /></div></Grid2>
 
       <div style={{ height: 14 }} />
-      <Row between><Label>Conceptos</Label>{pendientes.length > 0 && <button onClick={traer} style={{ ...btnGhost, padding: "5px 10px", fontSize: 12 }}>Traer {pendientes.length} servicio(s) pendiente(s)</button>}</Row>
+      {dueno && <>
+        <Label>Servicios realizados sin facturar ({delServicios.length} de {pendientes.length})</Label>
+        {pendientes.length === 0 ? <div style={{ fontSize: 12.5, color: T.dim, marginBottom: 6 }}>Este cliente no tiene servicios por facturar. Las citas completadas en la Agenda aparecen aquí.</div> : (
+          <div style={{ border: `1px solid ${T.line2}`, borderRadius: 10, maxHeight: 190, overflowY: "auto", marginBottom: 8 }}>
+            {pendientes.map((m) => (
+              <label key={m.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${T.line}`, fontSize: 13, cursor: "pointer" }}>
+                <input type="checkbox" checked={sel.has(m.id)} onChange={() => alternar(m.id)} />
+                <span style={{ flex: 1 }}>{descDe(m)}{m.estado === "pagado" && <span style={{ color: T.ok, fontSize: 11 }}> · ya pagado</span>}</span><b>{money(m.monto)}</b>
+              </label>
+            ))}
+          </div>
+        )}
+      </>}
+      <Label>{dueno ? "Otros conceptos (opcional)" : "Conceptos"}</Label>
       {items.map((it, i) => (
         <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 54px 92px 26px", gap: 6, marginBottom: 6 }}>
           <input value={it.desc} onChange={(e) => setItem(i, "desc", e.target.value)} placeholder="Descripción" style={inp} />
           <input type="number" min="1" value={it.cant} onChange={(e) => setItem(i, "cant", e.target.value)} style={inp} />
           <input type="number" value={it.valor} onChange={(e) => setItem(i, "valor", e.target.value)} placeholder="Valor" style={inp} />
-          <button onClick={() => setItems((p) => p.length > 1 ? p.filter((_, j) => j !== i) : p)} style={{ background: "none", border: "none", color: T.dim, cursor: "pointer" }}>✕</button>
+          <button onClick={() => setItems((p) => p.filter((_, j) => j !== i))} style={{ background: "none", border: "none", color: T.dim, cursor: "pointer" }}>✕</button>
         </div>
       ))}
-      <button onClick={() => setItems((p) => [...p, { desc: "", cant: 1, valor: "" }])} style={{ ...btnGhost, padding: "6px 12px", fontSize: 12.5 }}>+ Concepto</button>
+      <button onClick={() => setItems((p) => [...p, { desc: "", cant: 1, valor: "" }])} style={{ ...btnGhost, padding: "6px 12px", fontSize: 12.5 }}>+ Concepto manual</button>
 
       <div style={{ height: 14 }} />
       <Label>IVA ({IVA_PCT} %)</Label>
@@ -176,14 +220,17 @@ function VerFactura({ ui, f, duenos, onClose }) {
 
   // Anular no borra: la factura queda con su número, marcada «anulada». Si estaba pagada, sus servicios vuelven a pendiente.
   const anular = async () => {
-    if (!confirm(`¿Anular la factura ${f.numero}?`)) return;
-    await updateDoc(doc(db, "facturas", f.id), { estado: "anulada", anuladaAt: Date.now() });
-    if (f.estado === "pagada") await Promise.all((f.movIds || []).map((id) => updateDoc(doc(db, "movimientos", id), { estado: "pendiente" }).catch(() => {})));
-    onClose();
+    if (!confirm(`¿Anular la factura ${f.numero}? Sus servicios quedan libres para facturarse de nuevo.`)) return;
+    const b = writeBatch(db);
+    b.update(doc(db, "facturas", f.id), { estado: "anulada", anuladaAt: Date.now() });
+    (f.movIds || []).forEach((id) => b.update(doc(db, "movimientos", id), { facturaId: null, facturaNumero: null, ...(f.estado === "pagada" ? { estado: "pendiente" } : {}) }));
+    await b.commit(); onClose();
   };
   const marcarPagada = async () => {
-    await updateDoc(doc(db, "facturas", f.id), { estado: "pagada", pagadaAt: Date.now() });
-    await Promise.all((f.movIds || []).map((id) => updateDoc(doc(db, "movimientos", id), { estado: "pagado", medioPago: f.medioPago }).catch(() => {})));
+    const b = writeBatch(db);
+    b.update(doc(db, "facturas", f.id), { estado: "pagada", pagadaAt: Date.now() });
+    (f.movIds || []).forEach((id) => b.update(doc(db, "movimientos", id), { estado: "pagado", medioPago: f.medioPago }));
+    await b.commit();
   };
 
   return (

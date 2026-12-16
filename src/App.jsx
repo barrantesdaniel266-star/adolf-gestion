@@ -841,7 +841,7 @@ function Agenda({ mascotas, servicios, citas, movs, bloqueos = [] }) {
                       <Row between style={{ marginTop: 5 }}>
                         <button onClick={() => avanzar(c)} style={{ fontSize: 9.5, fontWeight: 700, color: colorEstado(est), background: "transparent", border: `1px solid ${colorEstado(est)}`, borderRadius: 6, padding: "2px 6px", cursor: "pointer" }}>{labelEstado(est)}</button>
                         <Row style={{ gap: 4, alignItems: "center" }}>
-                          {est === "completado" && c.facturado && <span style={{ fontSize: 9.5, color: T.ok }}>facturado</span>}
+                          {est === "completado" && c.facturado && (() => { const mv = movs.find((x) => x.citaId === c.id); return mv && mv.facturaNumero ? <span style={{ fontSize: 9.5, color: T.ok }}>🧾 {mv.facturaNumero}</span> : <span style={{ fontSize: 9.5, color: T.pend }}>por facturar</span>; })()}
                           <button onClick={() => borrar(c)} style={{ ...xBtn, fontSize: 12 }}>✕</button>
                         </Row>
                       </Row>
@@ -1435,12 +1435,12 @@ function Servicios({ mascotas, servicios, movs }) {
 
 /* ====================== TABLA MOVS ====================== */
 function TablaMovs({ movs, mostrarMascota, nombreMascota, readOnly }) {
-  const borrar = async (m) => { if (confirm("¿Eliminar este movimiento?")) await deleteDoc(doc(db, "movimientos", m.id)); };
+  const borrar = async (m) => { if (m.facturaId) return alert(`Este servicio está en la factura ${m.facturaNumero}. Anula la factura primero.`); if (confirm("¿Eliminar este movimiento?")) await deleteDoc(doc(db, "movimientos", m.id)); };
   const toggle = async (m) => { await updateDoc(doc(db, "movimientos", m.id), { estado: pagado(m) ? "pendiente" : "pagado" }); };
   return (
     <div style={{ marginTop: 6 }}>{movs.map((m, i) => { const ab = esAbono(m); const inf = ab ? null : servInfo(m.tipoServicio); return (
       <Row key={m.id} between style={{ padding: "11px 0", borderBottom: i < movs.length - 1 ? `1px solid ${T.line}` : "none", gap: 10, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0, flex: 1 }}><span style={{ fontSize: 19, width: 24, textAlign: "center" }}>{ab ? "💵" : inf.icon}</span><div style={{ minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600 }}>{ab ? "Abono" : `${inf.nombre}${m.modalidad === "mensual" ? " · Mensualidad" : (m.cantidad > 1 ? ` · ${m.cantidad} ${m.unidad || inf.unidad}` : "")}`}{mostrarMascota && <span style={{ color: T.rust }}> — {nombreMascota(m.mascotaId)}</span>}</div><div style={{ fontSize: 11.5, color: T.muted }}>{m.fecha}{m.notas ? ` · ${m.notas}` : ""}</div></div></div>
+        <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0, flex: 1 }}><span style={{ fontSize: 19, width: 24, textAlign: "center" }}>{ab ? "💵" : inf.icon}</span><div style={{ minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600 }}>{ab ? "Abono" : `${inf.nombre}${m.modalidad === "mensual" ? " · Mensualidad" : (m.cantidad > 1 ? ` · ${m.cantidad} ${m.unidad || inf.unidad}` : "")}`}{mostrarMascota && <span style={{ color: T.rust }}> — {nombreMascota(m.mascotaId)}</span>}</div><div style={{ fontSize: 11.5, color: T.muted }}>{m.fecha}{m.facturaNumero ? ` · 🧾 ${m.facturaNumero}` : ""}{m.notas ? ` · ${m.notas}` : ""}</div></div></div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}><b style={{ fontVariantNumeric: "tabular-nums", fontSize: 14.5, color: ab ? T.ok : T.text }}>{ab ? "− " : ""}{money(m.monto)}</b>{ab ? <span style={{ ...badge, background: T.okBg, color: T.ok, borderColor: "#3a5a36" }}>Abono</span> : <button onClick={() => !readOnly && toggle(m)} style={{ ...badge, cursor: readOnly ? "default" : "pointer", ...(pagado(m) ? { background: T.okBg, color: T.ok, borderColor: "#3a5a36" } : { background: T.pendBg, color: T.pend, borderColor: "#4a3c18" }) }}>{pagado(m) ? "✓ Pagado" : "⏳ Pendiente"}</button>}{!readOnly && <button onClick={() => borrar(m)} style={xBtn}>✕</button>}</div>
       </Row>); })}</div>
   );
