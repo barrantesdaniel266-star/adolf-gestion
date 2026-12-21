@@ -11,7 +11,7 @@ React 18 + Vite 5 + Firebase Firestore, desplegado en Vercel. Repo: barrantesdan
 - `public/`: PWA (manifest, sw.js, iconos).
 
 ## Colecciones Firestore usadas
-duenos, mascotas, servicios, movimientos (kind: cargo | abono), citas, salud, bloqueos.
+duenos, mascotas, servicios, movimientos (kind: cargo | abono), citas (varios días = mismo grupoId), salud, bloqueos, facturas, cotizaciones, config.
 
 ## Avisos
 - `firestore.rules` del repo solo cubre mascotas, servicios y movimientos, y deja todo abierto (`if true`). La app también usa duenos, citas, salud y bloqueos: las reglas desplegadas pueden diferir. Verificar antes de desplegar reglas.

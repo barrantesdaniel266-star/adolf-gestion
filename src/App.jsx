@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { db } from "./firebase";
 import {
-  collection, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, doc, query, orderBy,
+  collection, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, doc, query, orderBy, writeBatch,
 } from "firebase/firestore";
 import logo from "./assets/logo.svg";
 import logoCara from "./assets/logo-cara.jpg";
 import logoCuerpo from "./assets/logo-cuerpo.jpg";
 import Facturacion from "./Facturacion.jsx";
+import Cotizacion from "./Cotizacion.jsx";
 
 /* ====================== TEMA ====================== */
 const T = {
@@ -465,7 +466,7 @@ function Panel({ onLogout }) {
           <img src={logoCara} alt="" style={{ height: 40, width: 40, borderRadius: 11, objectFit: "cover", cursor: "pointer", border: `1px solid ${T.line2}` }} onClick={() => reset("resumen")} />
           <div style={{ cursor: "pointer" }} onClick={() => reset("resumen")}><div style={{ fontFamily: display, fontSize: 27, fontWeight: 700, letterSpacing: 3, color: T.cream, lineHeight: .9 }}>ADOLF</div><div style={{ fontSize: 9.5, color: T.rust, letterSpacing: 2.5, textTransform: "uppercase" }}>Gestión de servicios</div></div>
           <nav style={{ marginLeft: "auto", display: "flex", gap: 4, background: T.surface, borderRadius: 12, padding: 4, border: `1px solid ${T.line}`, flexWrap: "wrap" }}>
-            {[["resumen","Resumen"],["clientes","Clientes"],["bienvenida","Bienvenida"],["agenda", citasHoy ? `Agenda (${citasHoy})` : "Agenda"],["servicios","Servicios"],["facturacion","Facturación"],["cobros", clientesPorCobrar ? `Por cobrar (${clientesPorCobrar})` : "Por cobrar"]].map(([k, l]) => (
+            {[["resumen","Resumen"],["clientes","Clientes"],["bienvenida","Bienvenida"],["agenda", citasHoy ? `Agenda (${citasHoy})` : "Agenda"],["servicios","Servicios"],["cotizaciones","Cotizaciones"],["facturacion","Facturación"],["cobros", clientesPorCobrar ? `Por cobrar (${clientesPorCobrar})` : "Por cobrar"]].map(([k, l]) => (
               <button key={k} onClick={() => reset(k)} style={tab(vista === k && !clienteSel && !mascotaSel)}>{l}</button>
             ))}
           </nav>
@@ -483,6 +484,7 @@ function Panel({ onLogout }) {
           : vista === "bienvenida" ? <Bienvenida duenos={duenos} mascotas={mascotas} />
           : vista === "agenda" ? <Agenda mascotas={mascotas} servicios={servicios} citas={citas} movs={movs} bloqueos={bloqueos} />
           : vista === "cobros" ? <Cobros duenos={duenos} mascotas={mascotas} movs={movs} abrir={(id) => setClienteSel(id)} />
+          : vista === "cotizaciones" ? <Cotizacion ui={UI_FACT} duenos={duenos} servicios={servicios} />
           : vista === "facturacion" ? <Facturacion ui={UI_FACT} duenos={duenos} mascotas={mascotas} servicios={servicios} movs={movs} />
           : <Servicios mascotas={mascotas} servicios={servicios} movs={movs} />}
       </main>
@@ -777,6 +779,12 @@ function Agenda({ mascotas, servicios, citas, movs, bloqueos = [] }) {
     for (const m of movs.filter((x) => x.citaId === c.id)) await deleteDoc(doc(db, "movimientos", m.id));
     await updateDoc(doc(db, "citas", c.id), { estado: "agendado", facturado: false });
   };
+  // Estadía de varios días: completa de una vez todos los días que siguen agendados (cada uno genera su cargo)
+  const completarGrupo = async (c) => {
+    const pend = citas.filter((x) => x.grupoId === c.grupoId && (x.estado || "agendado") === "agendado").sort((a, b) => a.fecha.localeCompare(b.fecha));
+    if (!pend.length || !confirm(`¿Completar y facturar los ${pend.length} día(s) agendados de esta estadía (${c.grupoDesde} al ${c.grupoHasta})?`)) return;
+    for (const x of pend) await completar(x);
+  };
   const avanzar = (c) => { const e = c.estado || "agendado"; if (e === "agendado") completar(c); else if (e === "completado") revertir(c); };
 
   const colorEstado = (e) => e === "completado" ? T.ok : e === "solicitado" ? T.rustSoft : e === "rechazado" ? T.danger : T.pend;
@@ -846,6 +854,7 @@ function Agenda({ mascotas, servicios, citas, movs, bloqueos = [] }) {
                         </Row>
                       </Row>
                     )}
+                    {c.grupoId && est === "agendado" && <button onClick={() => completarGrupo(c)} title={`Estadía ${c.grupoDesde} al ${c.grupoHasta}`} style={{ marginTop: 5, fontSize: 9.5, fontWeight: 700, color: T.tan, background: "transparent", border: `1px dashed ${T.tan}`, borderRadius: 6, padding: "2px 6px", cursor: "pointer" }}>🗓️ Completar todos los días</button>}
                   </div>
                 ); })}
               </div>
@@ -888,18 +897,35 @@ function FormBloqueo({ bloqueos, onClose }) {
   );
 }
 
+const MAX_DIAS_RANGO = 60;
+const diasDelRango = (desde, hasta) => { const out = []; const d = new Date(desde + "T00:00:00"), f = new Date(hasta + "T00:00:00"); if (isNaN(d) || isNaN(f) || f < d) return out; for (; d <= f && out.length <= MAX_DIAS_RANGO; d.setDate(d.getDate() + 1)) out.push(fmt(d)); return out; };
+
 function FormCita({ mascotas, citas = [], bloqueos = [], onClose }) {
   const [mascotaId, setMascotaId] = useState("");
   const [tipoServicio, setTipo] = useState("paseo");
   const [fecha, setFecha] = useState(hoy());
+  const [rango, setRango] = useState(false), [hasta, setHasta] = useState(hoy());
   const [hora, setHora] = useState("");
   const [nota, setNota] = useState("");
   const [g, setG] = useState(false);
+  // Varios días: todos los días entre «desde» y «hasta» (incluidos) quedan agendados; se saltan los días bloqueados
+  const todos = rango ? diasDelRango(fecha, hasta) : [fecha];
+  const dias = todos.filter((d) => !diaBloqueado(d, bloqueos));
+  const saltados = todos.length - dias.length;
   const guardar = async () => {
     if (!mascotaId) return alert("Selecciona una mascota.");
     if (!hora) return alert("Selecciona una hora.");
+    if (rango && (todos.length === 0 || hasta < fecha)) return alert("La fecha final debe ser igual o posterior a la inicial.");
+    if (rango && todos.length > MAX_DIAS_RANGO) return alert(`Máximo ${MAX_DIAS_RANGO} días por vez.`);
+    if (!dias.length) return alert("Todos esos días están bloqueados.");
+    if (rango && !confirm(`Se agendarán ${dias.length} días (del ${dias[0]} al ${dias[dias.length - 1]}) a las ${hora}.${saltados ? ` Se saltan ${saltados} día(s) bloqueado(s).` : ""} ¿Continuar?`)) return;
     setG(true);
-    try { await addDoc(collection(db, "citas"), { mascotaId, tipoServicio, fecha, hora, nota: nota.trim(), estado: "agendado", facturado: false, createdAt: Date.now() }); onClose(); }
+    try {
+      const grupoId = rango ? "g" + Date.now().toString(36) : "";
+      const b = writeBatch(db);
+      dias.forEach((d) => b.set(doc(collection(db, "citas")), { mascotaId, tipoServicio, fecha: d, hora, nota: nota.trim(), estado: "agendado", facturado: false, createdAt: Date.now(), ...(rango ? { grupoId, grupoDesde: dias[0], grupoHasta: dias[dias.length - 1] } : {}) }));
+      await b.commit(); onClose();
+    }
     catch (e) { alert("Error: " + e.message); setG(false); }
   };
   return (
@@ -908,12 +934,23 @@ function FormCita({ mascotas, citas = [], bloqueos = [], onClose }) {
       <select value={mascotaId} onChange={(e) => setMascotaId(e.target.value)} style={inp}><option value="">Selecciona…</option>{mascotas.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select>
       <div style={{ height: 12 }} /><Label>Servicio</Label>
       <select value={tipoServicio} onChange={(e) => { setTipo(e.target.value); setHora(""); }} style={inp}>{SERVICIOS.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
-      <div style={{ height: 12 }} /><Label>Fecha</Label>
-      <PickerDia fecha={fecha} setFecha={(f) => { setFecha(f); setHora(""); }} bloqueos={bloqueos} />
-      <div style={{ height: 8 }} /><Label>Hora</Label>
+      <div style={{ height: 12 }} />
+      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+        <button onClick={() => setRango(false)} style={{ ...chip, ...(!rango ? chipOn : {}), flex: 1 }}>📅 Un día</button>
+        <button onClick={() => { setRango(true); setHasta(fecha); }} style={{ ...chip, ...(rango ? chipOn : {}), flex: 1 }}>🗓️ Varios días</button>
+      </div>
+      {rango ? (<>
+        <Grid2>
+          <div><Label>Desde</Label><input type="date" value={fecha} onChange={(e) => { setFecha(e.target.value); setHora(""); if (hasta < e.target.value) setHasta(e.target.value); }} style={inp} /></div>
+          <div><Label>Hasta (incluido)</Label><input type="date" value={hasta} min={fecha} onChange={(e) => setHasta(e.target.value)} style={inp} /></div>
+        </Grid2>
+        <div style={{ fontSize: 12, color: T.muted, marginTop: 6 }}>{dias.length > 0 ? `Se agendan ${dias.length} día${dias.length !== 1 ? "s" : ""}, uno por día${saltados ? ` (${saltados} bloqueado${saltados !== 1 ? "s" : ""} se salta${saltados !== 1 ? "n" : ""})` : ""}. Cada día se completa y factura por separado, o todos a la vez desde la Agenda.` : "Elige un rango válido."}</div>
+      </>) : (<><Label>Fecha</Label>
+      <PickerDia fecha={fecha} setFecha={(f) => { setFecha(f); setHora(""); }} bloqueos={bloqueos} /></>)}
+      <div style={{ height: 8 }} /><Label>Hora{rango ? " (la misma todos los días)" : ""}</Label>
       <PickerHora fecha={fecha} hora={hora} setHora={setHora} citas={citas} bloqueos={bloqueos} tipoServicio={tipoServicio} multi />
       <div style={{ height: 12 }} /><Label>Nota (opcional)</Label><input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="ej. recoger en casa" style={inp} />
-      <Row style={{ gap: 10, marginTop: 20 }}><button onClick={onClose} style={{ ...btnGhost, flex: 1 }}>Cancelar</button><button onClick={guardar} disabled={g} style={{ ...btnPrim, flex: 1 }}>{g ? "Guardando…" : "Agendar"}</button></Row>
+      <Row style={{ gap: 10, marginTop: 20 }}><button onClick={onClose} style={{ ...btnGhost, flex: 1 }}>Cancelar</button><button onClick={guardar} disabled={g} style={{ ...btnPrim, flex: 1 }}>{g ? "Guardando…" : rango && dias.length > 1 ? `Agendar ${dias.length} días` : "Agendar"}</button></Row>
     </Modal>
   );
 }
@@ -1784,4 +1821,4 @@ const badge = { fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "3px 
 const xBtn = { background: "transparent", border: "none", color: T.dim, fontSize: 15, cursor: "pointer", padding: 4, lineHeight: 1 };
 
 // Piezas de diseño que usa el módulo de facturación (se pasan por props para no importar App en círculo)
-const UI_FACT = { T, display, money, hoy, waTel, nombreMes, servInfo, PAGOS, TAGLINE, INSTAGRAM, logoCara, Modal, Label, Card, Empty, Row, Grid2, Pill, H1, MiniStat, inp, btnPrim, btnGhost, chip, chipOn };
+const UI_FACT = { SERVICIOS, T, display, money, hoy, waTel, nombreMes, servInfo, PAGOS, TAGLINE, INSTAGRAM, logoCara, Modal, Label, Card, Empty, Row, Grid2, Pill, H1, MiniStat, inp, btnPrim, btnGhost, chip, chipOn };

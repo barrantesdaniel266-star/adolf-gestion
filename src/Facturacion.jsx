@@ -111,15 +111,16 @@ function FormFactura({ ui, inicial, duenos, mascotas, movs, onClose }) {
   const [medio, setMedio] = useState("Transferencia Bancolombia"), [estado, setEstado] = useState("pagada");
   const [notas, setNotas] = useState(""), [g, setG] = useState(false);
 
+  const [desde, setDesde] = useState(""), [hasta, setHasta] = useState("");   // rango opcional: facturar solo del X al Y
   const dueno = duenos.find((d) => d.id === duenoId);
   // Servicios del cliente sin factura: es la base de la factura
   const pendientes = useMemo(() => {
     if (!dueno) return [];
     const ids = mascotas.filter((m) => m.duenoId === dueno.id).map((m) => m.id);
-    return porFacturar(movs).filter((m) => ids.includes(m.mascotaId)).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
-  }, [dueno, mascotas, movs]);
+    return porFacturar(movs).filter((m) => ids.includes(m.mascotaId) && (!desde || (m.fecha || "") >= desde) && (!hasta || (m.fecha || "") <= hasta)).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
+  }, [dueno, mascotas, movs, desde, hasta]);
   const [sel, setSel] = useState(() => new Set());
-  useEffect(() => { setSel(new Set(pendientes.map((m) => m.id))); }, [pendientes.length, duenoId]);
+  useEffect(() => { setSel(new Set(pendientes.map((m) => m.id))); }, [pendientes.length, duenoId, desde, hasta]);
   const alternar = (id) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const descDe = (m) => `${servInfo(m.tipoServicio).nombre} · ${(mascotas.find((x) => x.id === m.mascotaId) || {}).nombre || ""} · ${m.fecha}${m.modalidad !== "mensual" && Number(m.cantidad) > 1 ? ` (x${m.cantidad})` : ""}`;
   const delServicios = pendientes.filter((m) => sel.has(m.id)).map((m) => ({ desc: descDe(m), cant: 1, valor: Number(m.monto) || 0, movId: m.id }));
@@ -156,7 +157,9 @@ function FormFactura({ ui, inicial, duenos, mascotas, movs, onClose }) {
       <div style={{ height: 14 }} />
       {dueno && <>
         <Label>Servicios realizados sin facturar ({delServicios.length} de {pendientes.length})</Label>
-        {pendientes.length === 0 ? <div style={{ fontSize: 12.5, color: T.dim, marginBottom: 6 }}>Este cliente no tiene servicios por facturar. Las citas completadas en la Agenda aparecen aquí.</div> : (
+        <Grid2><div><Label>Del día (opcional)</Label><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} style={inp} /></div><div><Label>Al día (opcional)</Label><input type="date" value={hasta} min={desde} onChange={(e) => setHasta(e.target.value)} style={inp} /></div></Grid2>
+        <div style={{ height: 8 }} />
+        {pendientes.length === 0 ? <div style={{ fontSize: 12.5, color: T.dim, marginBottom: 6 }}>{desde || hasta ? "No hay servicios por facturar en ese rango." : "Este cliente no tiene servicios por facturar. Las citas completadas en la Agenda aparecen aquí."}</div> : (
           <div style={{ border: `1px solid ${T.line2}`, borderRadius: 10, maxHeight: 190, overflowY: "auto", marginBottom: 8 }}>
             {pendientes.map((m) => (
               <label key={m.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${T.line}`, fontSize: 13, cursor: "pointer" }}>
