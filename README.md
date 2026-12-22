@@ -3,15 +3,15 @@
 App web en tiempo real para gestionar perros y gatos: perfiles, servicios, paseos, baños, pagos y un resumen de cuánto genera cada mascota al mes.
 
 **Tecnología:** React + Vite + Firebase Firestore + Vercel
-**Acceso:** consulta `USUARIO` y `CLAVE` en `src/App.jsx`.
+**Acceso:** Firebase Authentication (ver Datos de acceso).
 
 ---
 
 ## Datos de acceso
 
-- Configura o consulta el usuario y contraseña en `src/App.jsx` (`const USUARIO` y `const CLAVE`).
-- Para cambiarlos, edita esos valores en `src/App.jsx` y vuelve a desplegar.
-- Nota: las credenciales del cliente viajan en el bundle del navegador. Si necesitas seguridad real, migra el acceso a Firebase Auth.
+- **Administrador:** correo y contraseña de Firebase Authentication. Además debe existir el documento `admins/{uid}` en Firestore (se crea a mano en la consola).
+- **Clientes:** entran con su enlace `/c/{id}` (sesión anónima) y solo ven sus datos. El enlace es personal: quien lo tenga puede verlos.
+- En Authentication deben estar habilitados los métodos **Correo/contraseña** y **Anónimo**.
 
 ---
 
@@ -30,23 +30,7 @@ App web en tiempo real para gestionar perros y gatos: perfiles, servicios, paseo
 3. Ubicación: `nam5 (us-central)` → **Listo**
 4. Pestaña **Reglas** → borra todo y escribe exactamente esto:
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /duenos/{id}       { allow read, write: if true; }
-    match /mascotas/{id}     { allow read, write: if true; }
-    match /servicios/{id}    { allow read, write: if true; }
-    match /movimientos/{id}  { allow read, write: if true; }
-    match /citas/{id}        { allow read, write: if true; }
-    match /salud/{id}        { allow read, write: if true; }
-    match /bloqueos/{id}     { allow read, write: if true; }
-    match /facturas/{id}     { allow read, write: if true; }
-    match /cotizaciones/{id} { allow read, write: if true; }
-    match /config/{id}       { allow read, write: if true; }
-  }
-}
-```
+Las reglas están en [`firestore.rules`](firestore.rules). Publícalas con `firebase deploy --only firestore:rules`.
 
 5. Clic en **Publicar**
 

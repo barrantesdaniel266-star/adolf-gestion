@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { db } from "./firebase";
+import { db, auth } from "./firebase";
+import { onAuthStateChanged, signInWithEmailAndPassword, signInAnonymously, signOut } from "firebase/auth";
 import {
-  collection, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, doc, query, orderBy, writeBatch,
+  collection, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, doc, query, orderBy, writeBatch, where, getDoc,
 } from "firebase/firestore";
 import logo from "./assets/logo.svg";
 import logoCara from "./assets/logo-cara.jpg";
@@ -34,9 +35,6 @@ const PAGOS = [
 ];
 // Servicios que el cliente puede solicitar desde su enlace
 const TIPOS_CLIENTE = ["paseo", "bano", "banocor", "unas", "deslanado", "guarde", "hotel"];
-
-const USUARIO = "YELIANNY";
-const CLAVE   = "Nocopeo2626";
 
 const SERVICIOS = [
   { id: "paseo",   nombre: "Paseo por horas",      icon: "🦮", unidad: "hora"   },
@@ -353,23 +351,36 @@ export default function App() {
   const clienteId = getClienteId();
   const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
   const guardado = (() => { try { return localStorage.getItem("adolf_cliente"); } catch { return null; } })();
-  const [logged, setLogged] = useState(() => localStorage.getItem("adolf_auth") === "1");
+  // undefined = verificando sesión. Es administrador quien tiene un documento en admins/{uid} (lo exigen las reglas).
+  const [logged, setLogged] = useState(undefined);
+  const [errCuenta, setErrCuenta] = useState("");
+  useEffect(() => onAuthStateChanged(auth, async (u) => {
+    localStorage.removeItem("adolf_auth"); // sesión del esquema anterior
+    if (!u || u.isAnonymous) return setLogged(false);
+    try {
+      if ((await getDoc(doc(db, "admins", u.uid))).exists()) return setLogged(true);
+      setErrCuenta("Esta cuenta no tiene permiso de administrador.");
+    } catch { setErrCuenta("No se pudo verificar la cuenta. Revisa la conexión."); }
+    await signOut(auth); setLogged(false);
+  }), []);
   // Cliente: recordar + generar su manifest propio (para que su app instalada abra en su panel)
   useEffect(() => { if (clienteId) { try { localStorage.setItem("adolf_cliente", clienteId); } catch {} prepararInstalacionCliente(clienteId); } }, [clienteId]);
   // Respaldo (Android/escritorio): app instalada abierta sin cliente → ir al panel guardado
-  useEffect(() => { if (!clienteId && standalone && guardado && !logged) window.location.replace(`/c/${guardado}`); }, []);
-  const entrar = () => { localStorage.setItem("adolf_auth", "1"); setLogged(true); };
-  const salir = () => { localStorage.removeItem("adolf_auth"); setLogged(false); };
-  if (!clienteId && standalone && guardado && !logged) return null;
-  if (clienteId) return <><GlobalCSS /><VistaCliente duenoId={clienteId} /></>;
-  if (!logged) return <><GlobalCSS /><Login onOk={entrar} /></>;
-  return <><GlobalCSS /><Panel onLogout={salir} /></>;
+  useEffect(() => { if (!clienteId && standalone && guardado && logged === false) window.location.replace(`/c/${guardado}`); }, [logged]);
+  if (clienteId) return <><GlobalCSS /><PortalCliente duenoId={clienteId} /></>;
+  if (logged === undefined || (standalone && guardado && !logged)) return null;
+  if (!logged) return <><GlobalCSS /><Login errCuenta={errCuenta} limpiar={() => setErrCuenta("")} /></>;
+  return <><GlobalCSS /><Panel onLogout={() => signOut(auth)} /></>;
 }
 
 /* ====================== LOGIN ====================== */
-function Login({ onOk }) {
+function Login({ errCuenta, limpiar }) {
   const [u, setU] = useState(""), [p, setP] = useState(""), [err, setErr] = useState("");
-  const enviar = () => { if (u.trim().toUpperCase() === USUARIO && p === CLAVE) onOk(); else setErr("Usuario o contraseña incorrectos."); };
+  const enviar = async () => {
+    setErr(""); limpiar();
+    try { await signInWithEmailAndPassword(auth, u.trim(), p); }
+    catch (e) { setErr(e.code === "auth/network-request-failed" ? "Sin conexión." : e.code === "auth/too-many-requests" ? "Demasiados intentos. Espera unos minutos." : "Correo o contraseña incorrectos."); }
+  };
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: `radial-gradient(1200px 600px at 50% -10%, #36291d 0%, ${T.bg} 60%)`, padding: 20 }}>
       <div style={{ width: "100%", maxWidth: 380, animation: "pop .4s ease" }}>
@@ -379,9 +390,9 @@ function Login({ onOk }) {
           <div style={{ marginTop: 12 }}><Instagram compact /></div>
         </div>
         <div style={{ background: T.surface, border: `1px solid ${T.line}`, borderRadius: 18, padding: 22, boxShadow: T.shadow }}>
-          <Label>Usuario</Label><input value={u} onChange={(e) => setU(e.target.value)} placeholder="Yelianny" style={inp} onKeyDown={(e) => e.key === "Enter" && enviar()} />
-          <div style={{ height: 14 }} /><Label>Contraseña</Label><input type="password" value={p} onChange={(e) => setP(e.target.value)} placeholder="••••••••" style={inp} onKeyDown={(e) => e.key === "Enter" && enviar()} />
-          {err && <div style={{ color: T.danger, fontSize: 12.5, marginTop: 12 }}>{err}</div>}
+          <Label>Correo</Label><input type="email" autoComplete="username" value={u} onChange={(e) => setU(e.target.value)} placeholder="tucorreo@ejemplo.com" style={inp} onKeyDown={(e) => e.key === "Enter" && enviar()} />
+          <div style={{ height: 14 }} /><Label>Contraseña</Label><input type="password" autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} placeholder="••••••••" style={inp} onKeyDown={(e) => e.key === "Enter" && enviar()} />
+          {(err || errCuenta) && <div role="alert" style={{ color: T.danger, fontSize: 12.5, marginTop: 12 }}>{err || errCuenta}</div>}
           <button onClick={enviar} style={{ ...btnPrim, width: "100%", marginTop: 18, padding: "13px" }}>Entrar</button>
         </div>
       </div>
@@ -1422,18 +1433,62 @@ function Cobros({ duenos, mascotas, movs, abrir }) {
   );
 }
 
+/* ====================== DATOS DEL PORTAL (solo lo del cliente) ====================== */
+const COLS_MASCOTA = ["servicios", "movimientos", "citas", "salud"];
+function useDatosCliente(duenoId) {
+  const [dueno, setDueno] = useState(undefined), [masc, setMasc] = useState(null);
+  const [porMasc, setPorMasc] = useState({}), [bloqueos, setBloqueos] = useState([]);
+  const filas = (s) => s.docs.map((d) => ({ id: d.id, ...d.data() }));
+  useEffect(() => {
+    const subs = [
+      onSnapshot(doc(db, "duenos", duenoId), (s) => setDueno(s.exists() ? { id: s.id, ...s.data() } : null)),
+      onSnapshot(query(collection(db, "mascotas"), where("duenoId", "==", duenoId)), (s) => setMasc(filas(s).sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "")))),
+      onSnapshot(collection(db, "bloqueos"), (s) => setBloqueos(filas(s))),
+    ];
+    return () => subs.forEach((u) => u());
+  }, [duenoId]);
+  const mascotas = (masc || []).filter((m) => !m.archivada);
+  const ids = mascotas.map((m) => m.id).join(",");
+  useEffect(() => {
+    const subs = (ids ? ids.split(",") : []).flatMap((id) => COLS_MASCOTA.map((col) =>
+      onSnapshot(query(collection(db, col), where("mascotaId", "==", id)), (s) => setPorMasc((p) => ({ ...p, [col + "/" + id]: filas(s) })))));
+    return () => subs.forEach((u) => u());
+  }, [ids]);
+  const de = (col) => mascotas.flatMap((m) => porMasc[col + "/" + m.id] || []);
+  const vista = useMemo(() => ({ mascotas, servicios: de("servicios"), movs: de("movimientos"), citas: de("citas"), salud: de("salud") }), [masc, porMasc]);
+  const listo = dueno !== undefined && masc !== null && mascotas.every((m) => COLS_MASCOTA.every((c) => porMasc[c + "/" + m.id]));
+  return { listo, duenos: dueno ? [dueno] : [], bloqueos, ...vista };
+}
+
+/* Entra sin contraseña (sesión anónima) y queda ligado al cliente del enlace; las reglas solo le dejan ver lo suyo. */
+function PortalCliente({ duenoId }) {
+  const [estado, setEstado] = useState("cargando");
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      await auth.authStateReady();
+      const u = auth.currentUser || (await signInAnonymously(auth)).user;
+      if (u.isAnonymous) await setDoc(doc(db, "portal", u.uid), { duenoId }); // el administrador ya ve todo
+      if (vivo) setEstado("ok");
+    })().catch((e) => { if (vivo) setEstado(e.code === "permission-denied" ? "invalido" : "error"); });
+    return () => { vivo = false; };
+  }, [duenoId]);
+  if (estado === "ok") return <VistaCliente duenoId={duenoId} />;
+  return <Centro><div style={{ color: T.muted }}>{estado === "cargando" ? "Cargando…" : estado === "invalido" ? "Enlace no válido." : "No se pudo abrir el portal. Revisa la conexión e intenta de nuevo."}</div></Centro>;
+}
+
 /* ====================== VISTA CLIENTE ====================== */
 function VistaCliente({ duenoId }) {
-  const { duenos, mascotas, servicios, movs, salud, citas, bloqueos } = useDatos();
+  const { listo, duenos, mascotas, servicios, movs, salud, citas, bloqueos } = useDatosCliente(duenoId);
   const cfg = useConfig();
-  const [mes, setMes] = useState(""), [factura, setFactura] = useState(false), [zoom, setZoom] = useState(null), [cargando, setCargando] = useState(true);
+  const [mes, setMes] = useState(""), [factura, setFactura] = useState(false), [zoom, setZoom] = useState(null);
   const [solicitar, setSolicitar] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setCargando(false), 1500); return () => clearTimeout(t); }, []);
 
   // Notificaciones del cliente: avisar cuando su reserva es confirmada o agendada
   const noti = useNotis("adolf_notis_cli_" + duenoId);
   const prevEst = useRef(null);
   useEffect(() => {
+    if (!listo) return;
     const susM = mascotas.filter((m) => m.duenoId === duenoId);
     const mis = citas.filter((c) => susM.find((m) => m.id === c.mascotaId));
     const map = new Map(mis.map((c) => [c.id, c.estado || "agendado"]));
@@ -1451,11 +1506,11 @@ function VistaCliente({ duenoId }) {
       }
     });
     prevEst.current = map;
-  }, [citas, mascotas]);
+  }, [citas, mascotas, listo]);
 
   const cliente = duenos.find((d) => d.id === duenoId);
   const sus = mascotas.filter((m) => m.duenoId === duenoId);
-  if (!cliente && cargando) return <Centro><div style={{ color: T.muted }}>Cargando…</div></Centro>;
+  if (!listo) return <Centro><div style={{ color: T.muted }}>Cargando…</div></Centro>;
   if (!cliente) return <Centro><img src={logo} alt="" style={{ height: 70 }} /><p style={{ color: T.muted, marginTop: 16 }}>Enlace no válido.</p></Centro>;
   const movsCliente = movs.filter((m) => sus.find((x) => x.id === m.mascotaId));
   const dia = diaCorteDe(cliente, cfg);

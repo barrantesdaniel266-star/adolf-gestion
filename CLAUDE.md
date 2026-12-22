@@ -16,6 +16,7 @@ React 18 + Vite 5 + Firebase Firestore, desplegado en Vercel. Repo: `barrantesda
 ## Colecciones Firestore usadas
 `duenos`, `mascotas`, `servicios`, `movimientos` (`kind`: `cargo` | `abono`), `citas` (varios días = mismo `grupoId`), `salud`, `bloqueos`, `facturas`, `cotizaciones`, `config` (`facturacion`, `facturas`, `cotizaciones`).
 
-## Notas de seguridad
-- `firestore.rules` cubre las 10 colecciones con acceso abierto (`allow read, write: if true`). Endurecer con Firebase Auth antes de manejar datos sensibles a gran escala.
-- Usuario y clave siguen definidos en `src/App.jsx` (`USUARIO` / `CLAVE`), por lo que viajan en el bundle del cliente. No equivale a autenticación real.
+## Seguridad
+- Login de administrador con Firebase Auth (correo/contraseña); es admin quien tiene `admins/{uid}`.
+- Portal de cliente (`/c/:id`): sesión anónima ligada en `portal/{uid}` a `{duenoId}`; consulta solo por `duenoId` / `mascotaId`.
+- `firestore.rules` cierra todo lo demás. Una consulta nueva del portal necesita su regla.

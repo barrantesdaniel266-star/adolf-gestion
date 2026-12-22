@@ -1,19 +1,53 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Acceso abierto a la app (mismo criterio que antes). Endurecer cuando se agregue inicio de sesión real.
-    match /duenos/{id}      { allow read, write: if true; }
-    match /mascotas/{id}    { allow read, write: if true; }
-    match /servicios/{id}   { allow read, write: if true; }
-    match /movimientos/{id} { allow read, write: if true; }
-    match /citas/{id}       { allow read, write: if true; }
-    match /salud/{id}       { allow read, write: if true; }
-    match /bloqueos/{id}    { allow read, write: if true; }
-    // Facturas emitidas (se anulan, no se borran)
-    match /facturas/{id}    { allow read, write: if true; }
-    // Cotizaciones (consecutivo en config/cotizaciones)
-    match /cotizaciones/{id} { allow read, write: if true; }
-    // Día de corte de facturación (config/facturacion)
-    match /config/{id}      { allow read, write: if true; }
+    // Administrador: existe admins/{uid}. Ese documento solo se crea desde la consola de Firebase.
+    function esAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    // Portal de cliente: sesión anónima ligada en portal/{uid} al cliente de su enlace.
+    function miDueno() {
+      return get(/databases/$(database)/documents/portal/$(request.auth.uid)).data.duenoId;
+    }
+    function esMiMascota(id) {
+      return get(/databases/$(database)/documents/mascotas/$(id)).data.duenoId == miDueno();
+    }
+
+    // El administrador puede todo. Lo que no aparezca abajo queda cerrado para los demás.
+    match /{document=**} { allow read, write: if esAdmin(); }
+
+    match /admins/{uid} { allow get: if request.auth != null && request.auth.uid == uid; }
+
+    match /portal/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['duenoId'])
+        && request.resource.data.duenoId is string
+        && exists(/databases/$(database)/documents/duenos/$(request.resource.data.duenoId));
+    }
+
+    match /duenos/{id}      { allow get: if request.auth != null && id == miDueno(); }
+    match /mascotas/{id}    { allow read: if request.auth != null && resource.data.duenoId == miDueno(); }
+    match /servicios/{id}   { allow read: if request.auth != null && esMiMascota(resource.data.mascotaId); }
+    match /movimientos/{id} { allow read: if request.auth != null && esMiMascota(resource.data.mascotaId); }
+    match /salud/{id}       { allow read: if request.auth != null && esMiMascota(resource.data.mascotaId); }
+    match /bloqueos/{id}    { allow read: if request.auth != null; }
+    match /config/facturacion { allow get: if request.auth != null; }
+
+    // El cliente ve sus citas, pide una nueva y cancela las que no estén confirmadas.
+    match /citas/{id} {
+      allow read: if request.auth != null && esMiMascota(resource.data.mascotaId);
+      allow create: if request.auth != null && esMiMascota(request.resource.data.mascotaId)
+        && request.resource.data.keys().hasOnly(['mascotaId', 'tipoServicio', 'fecha', 'hora', 'nota', 'estado', 'facturado', 'origen', 'createdAt'])
+        && request.resource.data.estado == 'solicitado'
+        && request.resource.data.facturado == false
+        && request.resource.data.origen == 'cliente'
+        && request.resource.data.tipoServicio is string && request.resource.data.tipoServicio.size() < 20
+        && request.resource.data.fecha is string && request.resource.data.fecha.size() == 10
+        && request.resource.data.hora is string && request.resource.data.hora.size() < 20
+        && request.resource.data.nota is string && request.resource.data.nota.size() <= 500;
+      allow delete: if request.auth != null && esMiMascota(resource.data.mascotaId)
+        && resource.data.estado in ['solicitado', 'rechazado'];
+    }
   }
 }
