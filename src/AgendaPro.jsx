@@ -89,7 +89,6 @@ function FormCitaPro({ ui, mascotas, duenos, citas, bloqueos, inicial, onClose }
   const bloqHoras = bloqueos.filter((b) => b.hora && todos.includes(b.fecha)).map((b) => b.hora);
 
   const elegir = (iso) => {
-    setHora((h) => h);
     setRango((r) => {
       if (!r.pendiente) return { desde: iso, hasta: iso, pendiente: true };                   // 1.er clic: día inicial
       return iso < r.desde ? { desde: iso, hasta: r.desde, pendiente: false } : { desde: r.desde, hasta: iso, pendiente: false };   // 2.º clic: día final
@@ -97,7 +96,6 @@ function FormCitaPro({ ui, mascotas, duenos, citas, bloqueos, inicial, onClose }
   };
   const atajo = (a, b) => { setRango({ desde: a, hasta: b, pendiente: false }); const d = parse(a); setMes(new Date(d.getFullYear(), d.getMonth(), 1)); };
   const hoy = hoyL(), manana = addD(hoy, 1);
-  const lunes = (() => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return L(d); })();
   const sab = (() => { const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7)); return L(d); })();
   const ATAJOS = [["Hoy", hoy, hoy], ["Mañana", manana, manana], ["Fin de semana", sab, addD(sab, 1)], ["Próx. 7 días", hoy, addD(hoy, 6)], ["Próx. 15 días", hoy, addD(hoy, 14)], ["Próx. 30 días", hoy, addD(hoy, 29)]];
 
@@ -111,8 +109,8 @@ function FormCitaPro({ ui, mascotas, duenos, citas, bloqueos, inicial, onClose }
     try {
       const multi = dias.length > 1;
       const b = writeBatch(db);
-      [...pets].forEach((mascotaId) => {
-        const grupoId = multi ? "g" + Date.now().toString(36) + mascotaId.slice(0, 4) : "";
+      [...pets].forEach((mascotaId, idxPet) => {
+        const grupoId = multi ? `g${Date.now().toString(36)}_${idxPet}_${mascotaId.slice(0, 6)}` : "";
         dias.forEach((d) => b.set(doc(collection(db, "citas")), { mascotaId, tipoServicio: tipo, fecha: d, hora, nota: nota.trim(), estado: "agendado", facturado: false, createdAt: Date.now(), ...(multi ? { grupoId, grupoDesde: dias[0], grupoHasta: dias[dias.length - 1] } : {}) }));
       });
       await b.commit(); onClose();
@@ -239,7 +237,14 @@ export default function AgendaPro({ ui, mascotas, duenos, servicios, citas, movs
   /* --- acciones (misma lógica de cobro que antes: completar = cargo automático) --- */
   const confirmar = (c) => updateDoc(doc(db, "citas", c.id), { estado: "agendado" });
   const rechazar = async (c) => { if (confirm("¿Rechazar esta solicitud? Se le avisará al cliente.")) await updateDoc(doc(db, "citas", c.id), { estado: "rechazado" }); };
-  const borrar = async (c, pregunta = true) => { if (pregunta && !confirm("¿Eliminar esta cita?")) return; for (const m of movs.filter((x) => x.citaId === c.id)) await deleteDoc(doc(db, "movimientos", m.id)); await deleteDoc(doc(db, "citas", c.id)); };
+  const tieneFactura = (c) => movs.find((x) => x.citaId === c.id && x.facturaId);
+  const borrar = async (c, pregunta = true) => {
+    const fac = tieneFactura(c);
+    if (fac) return alert(`No puedes eliminar esta cita porque ya fue facturada (${fac.facturaNumero}). Anula la factura primero.`);
+    if (pregunta && !confirm("¿Eliminar esta cita?")) return;
+    for (const m of movs.filter((x) => x.citaId === c.id)) await deleteDoc(doc(db, "movimientos", m.id));
+    await deleteDoc(doc(db, "citas", c.id));
+  };
   const completar = async (c, avisar = true) => {
     const serv = servicios.find((s) => s.mascotaId === c.mascotaId && s.tipo === c.tipoServicio) || servicios.find((s) => s.mascotaId === c.mascotaId);
     if (serv && !movs.find((m) => m.citaId === c.id)) await addDoc(collection(db, "movimientos"), { kind: "cargo", citaId: c.id, mascotaId: c.mascotaId, servicioId: serv.id, tipoServicio: c.tipoServicio, modalidad: serv.modalidad, unidad: serv.unidad, fecha: c.fecha, cantidad: 1, monto: Number(serv.valor || 0), estado: "pendiente", notas: "Servicio agendado", createdAt: Date.now() });
@@ -247,7 +252,12 @@ export default function AgendaPro({ ui, mascotas, duenos, servicios, citas, movs
     if (!serv && avisar) alert("Cita completada. Aún no tiene tarifa, así que no se facturó: crea la tarifa en el perfil de la mascota.");
     return !!serv;
   };
-  const revertir = async (c) => { for (const m of movs.filter((x) => x.citaId === c.id)) await deleteDoc(doc(db, "movimientos", m.id)); await updateDoc(doc(db, "citas", c.id), { estado: "agendado", facturado: false }); };
+  const revertir = async (c) => {
+    const fac = tieneFactura(c);
+    if (fac) return alert(`Este servicio ya está en la factura ${fac.facturaNumero}. Anula la factura primero para deshacer.`);
+    for (const m of movs.filter((x) => x.citaId === c.id)) await deleteDoc(doc(db, "movimientos", m.id));
+    await updateDoc(doc(db, "citas", c.id), { estado: "agendado", facturado: false });
+  };
   const delGrupo = (c) => citas.filter((x) => x.grupoId && x.grupoId === c.grupoId).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const completarGrupo = async (c) => {
     const pend = delGrupo(c).filter((x) => estDe(x) === "agendado");

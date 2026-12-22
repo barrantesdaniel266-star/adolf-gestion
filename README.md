@@ -3,16 +3,15 @@
 App web en tiempo real para gestionar perros y gatos: perfiles, servicios, paseos, baños, pagos y un resumen de cuánto genera cada mascota al mes.
 
 **Tecnología:** React + Vite + Firebase Firestore + Vercel
-**Acceso:** usuario único `YELIANIS` con permisos completos.
+**Acceso:** consulta `USUARIO` y `CLAVE` en `src/App.jsx`.
 
 ---
 
-## 🔑 Datos de acceso
+## Datos de acceso
 
-- **Usuario:** `YELIANIS`
-- **Contraseña:** `Adolf2026`
-
-> Para cambiar la contraseña: abre `src/App.jsx`, busca la línea `const CLAVE = "Adolf2026";` y reemplázala por la que quieras. Vuelve a desplegar.
+- Configura o consulta el usuario y contraseña en `src/App.jsx` (`const USUARIO` y `const CLAVE`).
+- Para cambiarlos, edita esos valores en `src/App.jsx` y vuelve a desplegar.
+- Nota: las credenciales del cliente viajan en el bundle del navegador. Si necesitas seguridad real, migra el acceso a Firebase Auth.
 
 ---
 
@@ -35,9 +34,16 @@ App web en tiempo real para gestionar perros y gatos: perfiles, servicios, paseo
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /mascotas/{id}    { allow read, write: if true; }
-    match /servicios/{id}   { allow read, write: if true; }
-    match /movimientos/{id} { allow read, write: if true; }
+    match /duenos/{id}       { allow read, write: if true; }
+    match /mascotas/{id}     { allow read, write: if true; }
+    match /servicios/{id}    { allow read, write: if true; }
+    match /movimientos/{id}  { allow read, write: if true; }
+    match /citas/{id}        { allow read, write: if true; }
+    match /salud/{id}        { allow read, write: if true; }
+    match /bloqueos/{id}     { allow read, write: if true; }
+    match /facturas/{id}     { allow read, write: if true; }
+    match /cotizaciones/{id} { allow read, write: if true; }
+    match /config/{id}       { allow read, write: if true; }
   }
 }
 ```
@@ -113,19 +119,21 @@ Abre la URL que aparece (normalmente http://localhost:5173).
 ```
 adolf-gestion/
 ├── src/
-│   ├── App.jsx          ← toda la lógica de la app
-│   ├── firebase.js      ← conexión a Firebase
+│   ├── App.jsx          # panel principal, clientes, mascotas, servicios y portal de cliente
+│   ├── AgendaPro.jsx    # calendario mensual, estadías por rango y cobro automático
+│   ├── Facturacion.jsx  # facturas F-0001 con IVA 19% opcional
+│   ├── Cotizacion.jsx   # cotizaciones C-0001 con vigencia de 15 días
+│   ├── firebase.js      # conexión a Firebase
 │   ├── main.jsx
-│   └── assets/
-│       ├── logo.svg     ← silueta del dóberman
-│       └── favicon.svg
+│   └── assets/          # logo.svg, logo-cara.jpg, logo-cuerpo.jpg, favicon.svg
+├── public/              # manifest.webmanifest, sw.js e iconos PNG
 ├── index.html
 ├── package.json
 ├── vite.config.js
 ├── firestore.rules
 ├── firebase.json
-├── .env.example
+├── vercel.json
 └── README.md
 ```
 
-Los datos se guardan en tres colecciones de Firestore: `mascotas`, `servicios` y `movimientos`.
+Colecciones en Firestore: `duenos`, `mascotas`, `servicios`, `movimientos`, `citas`, `salud`, `bloqueos`, `facturas`, `cotizaciones` y `config`.

@@ -54,8 +54,9 @@ const servInfo = (id) => SERVICIOS.find((s) => s.id === id) || { nombre: id, ico
 const money = (n) => "$" + Number(n || 0).toLocaleString("es-CO");
 // Normaliza el teléfono para WhatsApp agregando el prefijo de Colombia (57) si falta
 const waTel = (t) => { const d = (t || "").replace(/\D/g, ""); if (!d) return ""; if (d.startsWith("57")) return d; if (d.length === 10) return "57" + d; return d; };
-const hoy = () => new Date().toISOString().slice(0, 10);
-const mesActual = () => new Date().toISOString().slice(0, 7);
+const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hoy = () => fmt(new Date());
+const mesActual = () => hoy().slice(0, 7);
 const mesDe = (f) => (f || "").slice(0, 7);
 const emojiMascota = (tipo) => (tipo === "gato" ? "🐈" : "🐕");
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
@@ -63,7 +64,6 @@ const nombreMes = (ym) => { if (!ym) return ""; const [y, m] = ym.split("-"); co
 const esAbono = (m) => m.kind === "abono";
 const esCargo = (m) => m.kind !== "abono";
 const pagado = (m) => m.estado === "pagado";
-const fmt = (d) => d.toISOString().slice(0, 10);
 const inicioSemana = (base) => { const x = new Date(base); const off = (x.getDay() + 6) % 7; x.setDate(x.getDate() - off); x.setHours(0, 0, 0, 0); return x; };
 const diasEntre = (iso) => Math.round((new Date(iso + "T00:00:00") - new Date(hoy() + "T00:00:00")) / 86400000);
 
@@ -1565,6 +1565,7 @@ function FormSolicitudCita({ mascotas, citas, bloqueos = [], onClose }) {
 
 /* ====================== LIGHTBOX ====================== */
 function Lightbox({ src, onClose }) {
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(8,6,4,.88)", backdropFilter: "blur(4px)", zIndex: 80, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, cursor: "zoom-out", animation: "pop .2s ease" }}>
       <img src={src} alt="" style={{ maxWidth: "94vw", maxHeight: "90vh", borderRadius: 14, border: `2px solid ${T.line2}`, boxShadow: "0 20px 60px rgba(0,0,0,.6)" }} />
@@ -1598,7 +1599,8 @@ function Info({ label, value, link }) {
   return (<div style={{ background: T.surface2, border: `1px solid ${T.line}`, borderRadius: 11, padding: "10px 12px" }}><div style={{ fontSize: 10.5, color: T.dim, textTransform: "uppercase", letterSpacing: .6 }}>{label}</div>{link ? <a className="seleccionable" href={link} style={{ color: T.rustSoft, fontWeight: 600, fontSize: 13.5, textDecoration: "none" }}>{value || "—"}</a> : <div className="seleccionable" style={{ color: T.text, fontWeight: 600, fontSize: 13.5 }}>{value || "—"}</div>}</div>);
 }
 function Modal({ title, children, onClose }) {
-  return (<div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(12,9,6,.72)", backdropFilter: "blur(3px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 16px", zIndex: 50, overflowY: "auto" }}><div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, border: `1px solid ${T.line2}`, borderRadius: 18, padding: 22, animation: "pop .25s ease", boxShadow: "0 20px 60px rgba(0,0,0,.45)" }}><Row between style={{ marginBottom: 16 }}><h3 style={{ fontFamily: display, fontSize: 23, fontWeight: 700, color: T.cream, letterSpacing: .5 }}>{title}</h3><button onClick={onClose} style={xBtn}>✕</button></Row>{children}</div></div>);
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  return (<div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(12,9,6,.72)", backdropFilter: "blur(3px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 16px", zIndex: 50, overflowY: "auto" }}><div role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, border: `1px solid ${T.line2}`, borderRadius: 18, padding: 22, animation: "pop .25s ease", boxShadow: "0 20px 60px rgba(0,0,0,.45)" }}><Row between style={{ marginBottom: 16 }}><h3 style={{ fontFamily: display, fontSize: 23, fontWeight: 700, color: T.cream, letterSpacing: .5 }}>{title}</h3><button onClick={onClose} aria-label="Cerrar" style={xBtn}>✕</button></Row>{children}</div></div>);
 }
 function Campo({ label, value, onChange, ph }) { return <div><Label>{label}</Label><input value={value} onChange={onChange} placeholder={ph} style={inp} /></div>; }
 const Label = ({ children }) => <div style={{ fontSize: 11.5, color: T.muted, fontWeight: 600, marginBottom: 5, letterSpacing: .3 }}>{children}</div>;
